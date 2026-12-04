@@ -185,7 +185,7 @@ export function GavetaHost() {
   const atualizarDespesa = useAtualizarDespesa()
   const atualizarNota = useAtualizarNota()
   const produtos = useProdutos().data ?? []
-  const receitaPdvHoje = (useReceitaDia().data ?? []).find((r) => r.id === `pdv-${hojeISO()}`)
+  const receitasDia = useReceitaDia().data ?? []
   const desfazer = useDesfazer()
   const cfg = useRestaurante().data
   // Quem não é franqueado não tem royalties nem fundo — o grupo some da lista
@@ -207,7 +207,9 @@ export function GavetaHost() {
   const [despesa, setDespesa] = useState(DESPESA_VAZIA)
   const [nota, setNota] = useState(NOTA_VAZIA)
   const [produto, setProduto] = useState({ nome: '', categoria: 'Hortifrúti', unidade: 'kg', custo: '', minimo: '', fornecedor: '', cmv: true })
-  const [fecha, setFecha] = useState({ pix: '', cartao: '', dinheiro: '', apps: '', delivery: '', outras: '', recebeApps: '', recebeDelivery: '', recebeOutras: '' })
+  const [fecha, setFecha] = useState({ data: hojeISO(), pix: '', cartao: '', dinheiro: '', apps: '', delivery: '', outras: '', recebeApps: '', recebeDelivery: '', recebeOutras: '' })
+  /** PDV já fechou as vendas deste dia? Vale pro dia escolhido no formulário, não só hoje. */
+  const receitaPdvDoDia = receitasDia.find((r) => r.id === `pdv-${fecha.data}`)
   const [estoque, setEstoque] = useState({ tipo: MOVIMENTOS[0] as string, produtoId: '', quantidade: '', obs: '' })
   /** Campos que vieram da leitura da foto — ficam destacados pra conferência. */
   const [iaPreencheu, setIaPreencheu] = useState<string[]>([])
@@ -291,6 +293,7 @@ export function GavetaHost() {
       return
     }
 
+    setFecha((f) => ({ ...f, data: hojeISO() }))
     setDespesa({ ...DESPESA_VAZIA, data: hojeISO() })
     setNota({ ...NOTA_VAZIA, data: hojeISO(), itens: [ITEM_VAZIO] })
   }, [gaveta, gavetaEdicao])
@@ -347,7 +350,7 @@ export function GavetaHost() {
     : gaveta === 'despesa' ? despesa.pagamento !== 'Ainda vou pagar' || !!despesa.vencimento
     : gaveta === 'produto' ? produto.nome.trim().length > 0
     : gaveta === 'estoque' ? !!estoque.produtoId && soNum(estoque.quantidade) > 0
-    : gaveta === 'fechamento' ? totalFechamento > 0
+    : gaveta === 'fechamento' ? totalFechamento > 0 && !!fecha.data
     : true
 
   const resumo = montarResumo()
@@ -391,6 +394,7 @@ export function GavetaHost() {
     if (gaveta === 'fechamento') {
       const loja = soNum(fecha.pix) + soNum(fecha.cartao) + soNum(fecha.dinheiro)
       return [
+        { rot: 'Dia', val: fecha.data ? dataBR(fecha.data) : '—' },
         { rot: 'Vendas loja própria', val: brl(loja) },
         { rot: 'Vendas delivery (apps)', val: brl(soNum(fecha.apps)) },
         { rot: 'Venda delivery próprio', val: brl(soNum(fecha.delivery)) },
@@ -626,6 +630,7 @@ export function GavetaHost() {
       toastComDesfazer('Produto cadastrado', `${produto.nome || 'Produto'} entrou no estoque.`, [{ colecao: 'produtos', id: p.id }])
     } else if (gaveta === 'fechamento') {
       const f = await criarFechamento.mutateAsync({
+        data: fecha.data,
         pix: soNum(fecha.pix),
         cartao: soNum(fecha.cartao),
         dinheiro: soNum(fecha.dinheiro),
@@ -636,7 +641,7 @@ export function GavetaHost() {
         recebeDelivery: fecha.recebeDelivery,
         recebeOutras: fecha.recebeOutras,
       })
-      toastComDesfazer('Vendas lançadas', `${brl(f.totalDia)} lançados no caixa de hoje.`, [{ colecao: 'receita_dia', id: f.id }])
+      toastComDesfazer('Vendas lançadas', `${brl(f.totalDia)} lançados no caixa de ${f.data === hojeISO() ? 'hoje' : dataBR(f.data)}.`, [{ colecao: 'receita_dia', id: f.id }])
     } else {
       const m = await criarMovimento.mutateAsync({
         tipo: estoque.tipo,
@@ -957,9 +962,10 @@ export function GavetaHost() {
 
           {etapa === 0 && modo === 'form' && gaveta === 'fechamento' && (
             <div className="flex flex-col gap-4">
-              {receitaPdvHoje && (
+              <Campo rotulo="Dia das vendas" type="date" max={hojeISO()} value={fecha.data} onChange={(e) => e.target.value && setFecha({ ...fecha, data: e.target.value })} />
+              {receitaPdvDoDia && (
                 <div className="rounded-cartao border border-[rgba(192,84,55,0.3)] bg-insight-fundo p-3.5 text-sm text-insight-texto">
-                  <strong className="font-bold">O PDV já fechou as vendas de hoje ({brl(receitaPdvHoje.totalDia)}).</strong> Se lançar aqui também, a mesma venda entra duas vezes no DRE — use só pra o que o PDV não registra.
+                  <strong className="font-bold">O PDV já fechou as vendas {fecha.data === hojeISO() ? 'de hoje' : `de ${dataBR(fecha.data)}`} ({brl(receitaPdvDoDia.totalDia)}).</strong> Se lançar aqui também, a mesma venda entra duas vezes no DRE — use só pra o que o PDV não registra.
                 </div>
               )}
               <span className="rotulo text-tinta-4">Vendas loja própria · o que você recebeu no balcão</span>
@@ -971,15 +977,15 @@ export function GavetaHost() {
               <span className="rotulo text-tinta-4">Delivery e outras vendas</span>
               <div className="grid grid-cols-2 gap-3">
                 <Campo rotulo="Apps de delivery" placeholder="total bruto vendido nos apps hoje" inputMode="decimal" value={fecha.apps} onChange={(e) => setFecha({ ...fecha, apps: e.target.value })} />
-                <Campo rotulo="Recebe em" type="date" min={diaDeHoje()} value={fecha.recebeApps} onChange={(e) => setFecha({ ...fecha, recebeApps: e.target.value })} />
+                <Campo rotulo="Recebe em" type="date" min={fecha.data} value={fecha.recebeApps} onChange={(e) => setFecha({ ...fecha, recebeApps: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Campo rotulo="Delivery próprio" placeholder="WhatsApp, telefone" inputMode="decimal" value={fecha.delivery} onChange={(e) => setFecha({ ...fecha, delivery: e.target.value })} />
-                <Campo rotulo="Recebe em" type="date" min={diaDeHoje()} value={fecha.recebeDelivery} onChange={(e) => setFecha({ ...fecha, recebeDelivery: e.target.value })} />
+                <Campo rotulo="Recebe em" type="date" min={fecha.data} value={fecha.recebeDelivery} onChange={(e) => setFecha({ ...fecha, recebeDelivery: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Campo rotulo="Outras receitas" placeholder="evento, buffet" inputMode="decimal" value={fecha.outras} onChange={(e) => setFecha({ ...fecha, outras: e.target.value })} />
-                <Campo rotulo="Recebe em" type="date" min={diaDeHoje()} value={fecha.recebeOutras} onChange={(e) => setFecha({ ...fecha, recebeOutras: e.target.value })} />
+                <Campo rotulo="Recebe em" type="date" min={fecha.data} value={fecha.recebeOutras} onChange={(e) => setFecha({ ...fecha, recebeOutras: e.target.value })} />
               </div>
               <p className="text-xs text-tinta-4">
                 Cada campo aqui é uma linha da receita bruta do DRE, contada no dia da venda. “Recebe em” é opcional: deixe vazio se o dinheiro cai hoje.

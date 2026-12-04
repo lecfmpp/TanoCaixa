@@ -899,24 +899,27 @@ export function useCriarFechamento() {
   const qc = useQueryClient()
   const getAutor = useAutor()
   return useMutation({
-    mutationFn: async (e: { pix: number; cartao: number; dinheiro: number; apps?: number; delivery?: number; outras?: number; recebeApps?: string; recebeDelivery?: string; recebeOutras?: string }) => {
+    mutationFn: async (e: { data?: string; pix: number; cartao: number; dinheiro: number; apps?: number; delivery?: number; outras?: number; recebeApps?: string; recebeDelivery?: string; recebeOutras?: string }) => {
       const { pix, cartao, dinheiro } = e
       const autor = getAutor()
       const autoria = { criadoEm: autor.criadoEm, criadoPorId: autor.criadoPorId, criadoPorNome: autor.criadoPorNome, origem: autor.origem }
       const hoje = diaDeHoje()
+      // Dia das vendas: hoje por padrão; retroativo quando o lançamento é de um dia passado.
+      const dia = e.data ?? hoje
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || dia > hoje) throw new Error('Escolha um dia de hoje ou anterior.')
       const loja = pix + cartao + dinheiro
       const apps = e.apps ?? 0
       const delivery = e.delivery ?? 0
       const outras = e.outras ?? 0
-      const id = `fech-${hoje}`
+      const id = `fech-${dia}`
       // Um canal por linha de receita bruta do DRE: loja própria, delivery de
       // app, delivery próprio e outras receitas. Tudo digitado por quem lança —
       // não há integração com app de delivery (por enquanto).
       const canais = [
-        { canal: 'apps' as const, valorBruto: apps, taxa: 0, pedidos: 0, ...comRecebimento(hoje, e.recebeApps) },
+        { canal: 'apps' as const, valorBruto: apps, taxa: 0, pedidos: 0, ...comRecebimento(dia, e.recebeApps) },
         { canal: 'balcao' as const, valorBruto: loja, taxa: 0, pedidos: 0 },
-        { canal: 'whatsapp' as const, valorBruto: delivery, taxa: 0, pedidos: 0, ...comRecebimento(hoje, e.recebeDelivery) },
-        { canal: 'outros' as const, valorBruto: outras, taxa: 0, pedidos: 0, ...comRecebimento(hoje, e.recebeOutras) },
+        { canal: 'whatsapp' as const, valorBruto: delivery, taxa: 0, pedidos: 0, ...comRecebimento(dia, e.recebeDelivery) },
+        { canal: 'outros' as const, valorBruto: outras, taxa: 0, pedidos: 0, ...comRecebimento(dia, e.recebeOutras) },
       ].filter((c) => c.valorBruto > 0)
       const totalDia = canais.reduce((s, c) => s + c.valorBruto, 0)
 
@@ -939,7 +942,7 @@ export function useCriarFechamento() {
 
       const receita = {
         id,
-        data: hoje,
+        data: dia,
         canais: canaisFinais,
         recebimentos: [
           { forma: 'pix', valor: pix },
@@ -954,7 +957,7 @@ export function useCriarFechamento() {
       await repo.receitaDia.salvar(t, id, receita)
       await registrarAtividade(
         t,
-        { acao: 'lançou as vendas de', entidade: 'hoje', tipo: 'Vendas', valor: receita.totalDia, quem: '', quemInicial: '', quemCor: '' },
+        { acao: 'lançou as vendas de', entidade: dia === hoje ? 'hoje' : dia.split('-').reverse().join('/'), tipo: 'Vendas', valor: receita.totalDia, quem: '', quemInicial: '', quemCor: '' },
         autor,
       )
       return receita
