@@ -80,6 +80,59 @@ export const situacaoDaAssinatura = onCall(async (req) => {
   return { situacao, diasRestantes, testeAte, ehDono: papel === 'dono', podePagar: papel === 'dono' || papel === 'gestao' }
 })
 
+/** URL pública da função que confirma o checkout e devolve a pessoa pro site. */
+const URL_CONFIRMAR = 'https://us-central1-tanocaixa.cloudfunctions.net/confirmarPagamento'
+
+/** success_url passa por confirmarPagamento: libera a loja na hora, mesmo que o webhook atrase ou falhe. */
+function sucessoComConfirmacao(volta: string): string {
+  return `${URL_CONFIRMAR}?session_id={CHECKOUT_SESSION_ID}&volta=${encodeURIComponent(volta)}`
+}
+
+/**
+ * Confere a sessão de checkout direto no Stripe e, se o pagamento passou,
+ * grava a assinatura como ativa. Não confia em nada do navegador além do id
+ * da sessão (que é impossível de adivinhar): loja, status e cliente vêm do Stripe.
+ */
+async function confirmarSessao(sessionId: string): Promise<boolean> {
+  const sessao = await cliente().checkout.sessions.retrieve(sessionId, { expand: ['subscription'] }, comContexto)
+  const rid = sessao.metadata?.restauranteId
+  if (!rid || sessao.status !== 'complete' || sessao.payment_status !== 'paid') return false
+  const sub = typeof sessao.subscription === 'object' ? sessao.subscription : null
+  const status = sub ? statusDoStripe(sub.status) : 'ativa'
+  await db.doc(`assinaturas/${rid}`).set(
+    {
+      status,
+      plano: sessao.metadata?.plano ?? null,
+      lojas: Number(sessao.metadata?.lojas) || null,
+      customerId: typeof sessao.customer === 'string' ? sessao.customer : sessao.customer?.id ?? null,
+      subscriptionId: sub?.id ?? (typeof sessao.subscription === 'string' ? sessao.subscription : null),
+      // "Agora" no relógio do Stripe (segundos): evento de webhook mais velho que isto
+      // (ex.: subscription.created ainda "incomplete") não desfaz a liberação.
+      eventoEm: Math.floor(Date.now() / 1000),
+      confirmadoPeloCheckoutEm: new Date().toISOString(),
+      atualizadoEm: new Date().toISOString(),
+    },
+    { merge: true },
+  )
+  return status === 'ativa'
+}
+
+/** Volta do checkout do Stripe: confirma o pagamento e redireciona pro nosso site. */
+export const confirmarPagamento = onRequest({ secrets: [STRIPE_SECRET_KEY] }, async (req, res) => {
+  const sid = String(req.query.session_id ?? '')
+  const volta = urlSegura(String(req.query.volta ?? ''), 'https://tanocaixa.com/?assinatura=ok')
+  if (/^cs_(live|test)_[A-Za-z0-9]+$/.test(sid)) {
+    try {
+      const ok = await confirmarSessao(sid)
+      console.log(`confirmarPagamento: ${ok ? 'liberou' : 'ainda não pago'}`)
+    } catch (e) {
+      // Não trava a volta da pessoa: o webhook ainda pode confirmar depois.
+      console.error('confirmarPagamento:', e)
+    }
+  }
+  res.redirect(303, volta)
+})
+
 /** Sessão de checkout da assinatura (R$ 149 × lojas). A metadata `restauranteId` é o que o webhook usa pra liberar a loja. */
 async function criarSessaoCheckout(p: {
   restauranteId: string
@@ -108,7 +161,7 @@ async function criarSessaoCheckout(p: {
     customer_email: p.email || undefined,
     subscription_data: { metadata: meta },
     metadata: meta,
-    success_url: p.sucessoUrl,
+    success_url: sucessoComConfirmacao(p.sucessoUrl),
     cancel_url: p.cancelUrl,
   }, comContexto)
 }
