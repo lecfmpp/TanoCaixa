@@ -284,6 +284,7 @@ export {
   criarCheckoutAssinatura,
   situacaoDaAssinatura,
   portalAssinatura,
+  pedirPagamentoAoResponsavel,
   stripeWebhook,
 } from './stripe'
 

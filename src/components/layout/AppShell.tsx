@@ -3,6 +3,7 @@ import { Outlet, useSearchParams } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { BarraTeste } from '@/components/assinatura/BarraTeste'
+import { TravaAssinatura } from '@/components/assinatura/TravaAssinatura'
 import { Logo } from '@/components/ui/Logo'
 import { cn } from '@/lib/cn'
 import { usePlanoContas } from '@/data/hooks'
@@ -42,6 +43,8 @@ export function AppShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-fundo-app">
+      {/* Teste acabou e a loja não assinou: trava o painel com o modal de ativar o plano */}
+      <TravaAssinatura />
       {/* Sidebar fixa no desktop */}
       <div className="hidden tab:block">
         <Sidebar />

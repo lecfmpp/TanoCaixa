@@ -30,9 +30,12 @@ import { getFirestore } from 'firebase-admin/firestore'
 import { exigirDonoOuGestao } from './acesso'
 import { eventoEhMaisNovo, fimDoTesteDaConta, situacaoDoPainel, statusDoStripe, urlSegura } from './assinatura'
 import { normalizarPapel } from './papel'
+import { cabeMaisUm, emailDoPedido, emailValido, normalizarWhatsapp, textoDoPedido, type Canal } from './pedidoPagamento'
+import { REMETENTE, RESPONDER_PARA } from './boasVindas'
 
 const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY')
 const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET')
+const RESEND_API_KEY = defineSecret('RESEND_API_KEY')
 
 /** R$ 149,00 por loja/mês. Mudou o preço? Mude aqui e na landing (Preco). */
 const PRECO_LOJA_CENTAVOS = 14900
@@ -72,8 +75,43 @@ export const situacaoDaAssinatura = onCall(async (req) => {
   const dados = assin.data() ?? {}
   const testeAte = fimDoTesteDaConta(dados.testeAte as string | undefined)
   const { situacao, diasRestantes } = situacaoDoPainel(dados.status as string | undefined, testeAte, new Date())
-  return { situacao, diasRestantes, testeAte, ehDono: normalizarPapel(membro.data()?.papel as string | undefined) === 'dono' }
+  const papel = normalizarPapel(membro.data()?.papel as string | undefined)
+  // podePagar: dono ou gestão abrem o checkout direto (mesma regra de criarCheckoutAssinatura).
+  return { situacao, diasRestantes, testeAte, ehDono: papel === 'dono', podePagar: papel === 'dono' || papel === 'gestao' }
 })
+
+/** Sessão de checkout da assinatura (R$ 149 × lojas). A metadata `restauranteId` é o que o webhook usa pra liberar a loja. */
+async function criarSessaoCheckout(p: {
+  restauranteId: string
+  lojas: number
+  email?: string
+  sucessoUrl: string
+  cancelUrl: string
+  origem: string
+}): Promise<Stripe.Checkout.Session> {
+  const meta = { restauranteId: p.restauranteId, plano: 'loja', lojas: String(p.lojas), origem: p.origem }
+  return cliente().checkout.sessions.create({
+    mode: 'subscription',
+    // Assinatura recorrente só aceita cartão; fixar evita o erro "No valid payment method types"
+    // quando a conta não tem métodos ativos no painel para BRL.
+    payment_method_types: ['card'],
+    line_items: [{
+      quantity: p.lojas,
+      price_data: {
+        currency: 'brl',
+        unit_amount: PRECO_LOJA_CENTAVOS,
+        recurring: { interval: 'month' },
+        product_data: { name: 'Tá no Caixa — por loja', description: 'Gestão financeira do restaurante. Sem PDV e CMV (em breve).' },
+      },
+    }],
+    allow_promotion_codes: true,
+    customer_email: p.email || undefined,
+    subscription_data: { metadata: meta },
+    metadata: meta,
+    success_url: p.sucessoUrl,
+    cancel_url: p.cancelUrl,
+  }, comContexto)
+}
 
 /** Inicia o checkout de assinatura (R$ 149/loja). Retorna a URL do Stripe. */
 export const criarCheckoutAssinatura = onCall(
@@ -85,29 +123,90 @@ export const criarCheckoutAssinatura = onCall(
     if (!Number.isFinite(lojas) || lojas < 1 || lojas > MAX_LOJAS) {
       throw new HttpsError('invalid-argument', `lojas deve ficar entre 1 e ${MAX_LOJAS}`)
     }
-    const s = cliente()
-    const session = await s.checkout.sessions.create({
-      mode: 'subscription',
-      // Assinatura recorrente só aceita cartão; fixar evita o erro "No valid payment method types"
-      // quando a conta não tem métodos ativos no painel para BRL.
-      payment_method_types: ['card'],
-      line_items: [{
-        quantity: lojas,
-        price_data: {
-          currency: 'brl',
-          unit_amount: PRECO_LOJA_CENTAVOS,
-          recurring: { interval: 'month' },
-          product_data: { name: 'Tá no Caixa — por loja', description: 'Gestão financeira do restaurante. Sem PDV e CMV (em breve).' },
-        },
-      }],
-      allow_promotion_codes: true,
-      customer_email: email || undefined,
-      subscription_data: { metadata: { restauranteId, plano: 'loja', lojas: String(lojas) } },
-      metadata: { restauranteId, plano: 'loja', lojas: String(lojas) },
-      success_url: urlSegura(sucessoUrl, 'https://tanocaixa.web.app/painel?assinatura=ok'),
-      cancel_url: urlSegura(cancelUrl, 'https://tanocaixa.web.app/painel/assinatura'),
-    }, comContexto)
+    const session = await criarSessaoCheckout({
+      restauranteId,
+      lojas,
+      email,
+      sucessoUrl: urlSegura(sucessoUrl, 'https://tanocaixa.web.app/painel?assinatura=ok'),
+      cancelUrl: urlSegura(cancelUrl, 'https://tanocaixa.web.app/painel/assinatura'),
+      origem: 'painel',
+    })
     return { url: session.url }
+  },
+)
+
+/**
+ * "Pedir pra quem paga": qualquer membro da loja gera um link de pagamento
+ * (checkout do Stripe, vale 24h) e manda pro responsável. E-mail sai daqui
+ * (Resend); WhatsApp volta pro navegador abrir o wa.me já com a mensagem,
+ * do próprio WhatsApp de quem pediu (não depende de instância de API).
+ * Limite de envios por hora por loja, guardado em coleção só do servidor.
+ */
+export const pedirPagamentoAoResponsavel = onCall(
+  { secrets: [STRIPE_SECRET_KEY, RESEND_API_KEY] },
+  async (req) => {
+    const uid = req.auth?.uid
+    if (!uid) throw new HttpsError('unauthenticated', 'Faça login primeiro')
+    const { restauranteId: rid, canal, destino } = (req.data ?? {}) as { restauranteId?: string; canal?: Canal; destino?: string }
+    if (!rid) throw new HttpsError('invalid-argument', 'restauranteId obrigatório')
+    if (canal !== 'whatsapp' && canal !== 'email') throw new HttpsError('invalid-argument', 'canal deve ser whatsapp ou email')
+
+    const whats = canal === 'whatsapp' ? normalizarWhatsapp(destino) : null
+    if (canal === 'whatsapp' && !whats) throw new HttpsError('invalid-argument', 'Confira o WhatsApp: precisa do DDD e do número.')
+    const email = (destino ?? '').trim()
+    if (canal === 'email' && !emailValido(email)) throw new HttpsError('invalid-argument', 'Confira o e-mail digitado.')
+
+    const [rest, usuario] = await Promise.all([db.doc(`restaurants/${rid}`).get(), db.doc(`users/${uid}`).get()])
+    const membros = rest.data()?.memberUids as string[] | undefined
+    if (!membros?.includes(uid)) throw new HttpsError('permission-denied', 'Você não faz parte desta loja')
+
+    // Limite por hora (transação: dois cliques ao mesmo tempo não furam o limite).
+    const limiteRef = db.doc(`pedidosPagamento/${rid}`)
+    const agora = Date.now()
+    await db.runTransaction(async (t) => {
+      const envios = ((await t.get(limiteRef)).data()?.envios as number[] | undefined) ?? []
+      const { cabe, recentes } = cabeMaisUm(envios, agora)
+      if (!cabe) throw new HttpsError('resource-exhausted', 'Já mandamos alguns pedidos agora há pouco. Tente de novo daqui a pouco.')
+      t.set(limiteRef, { envios: [...recentes, agora], ultimoCanal: canal, ultimoPorUid: uid }, { merge: true })
+    })
+
+    const lojas = Math.max(1, Number((await db.doc(`assinaturas/${rid}`).get()).data()?.lojas) || 1)
+    const session = await criarSessaoCheckout({
+      restauranteId: rid,
+      lojas,
+      email: canal === 'email' ? email : undefined,
+      sucessoUrl: 'https://tanocaixa.com/?assinatura=ok',
+      cancelUrl: 'https://tanocaixa.com/',
+      origem: `pedido-${canal}`,
+    })
+    if (!session.url) throw new HttpsError('internal', 'Não deu pra gerar o link de pagamento')
+
+    const dados = {
+      quem: (usuario.data()?.nome as string | undefined) ?? (req.auth?.token.name as string | undefined),
+      loja: rest.data()?.nome as string | undefined,
+      url: session.url,
+    }
+
+    if (canal === 'whatsapp') {
+      const texto = textoDoPedido(dados)
+      return { ok: true, waUrl: `https://wa.me/${whats}?text=${encodeURIComponent(texto)}` }
+    }
+
+    const { assunto, html, text } = emailDoPedido(dados)
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY.value()}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': `pedido-pagamento/${session.id}`,
+      },
+      body: JSON.stringify({ from: REMETENTE, to: [email], reply_to: RESPONDER_PARA, subject: assunto, html, text }),
+    })
+    if (!resp.ok) {
+      console.error(`pedirPagamentoAoResponsavel: resend http ${resp.status} (${rid})`)
+      throw new HttpsError('unavailable', 'O e-mail não saiu agora. Tente de novo em instantes.')
+    }
+    return { ok: true }
   },
 )
 
@@ -130,7 +229,10 @@ export const portalAssinatura = onCall({ secrets: [STRIPE_SECRET_KEY] }, async (
  * assinatura no momento em que a invoice foi gerada). */
 function metaDoEvento(tipo: string, obj: Record<string, unknown>): Record<string, string> {
   if (tipo.startsWith('invoice.')) {
-    const detalhes = (obj.subscription_details ?? {}) as Record<string, unknown>
+    // API até 2025-02 (acacia): invoice.subscription_details. Da 2025-03 (basil) em diante:
+    // invoice.parent.subscription_details. A versão vem do endpoint no Dashboard, não do SDK.
+    const pai = (obj.parent ?? {}) as Record<string, unknown>
+    const detalhes = (obj.subscription_details ?? pai.subscription_details ?? {}) as Record<string, unknown>
     return (detalhes.metadata ?? {}) as Record<string, string>
   }
   return (obj.metadata ?? {}) as Record<string, string>
@@ -180,6 +282,9 @@ export const stripeWebhook = onRequest(
               lojas: Number(meta.lojas) || null,
               customerId: (obj.customer as string) ?? null,
               subscriptionId: (obj.subscription as string) ?? null,
+              // Cartão aprovado no checkout = primeira fatura paga: já libera, sem esperar
+              // os eventos de assinatura/fatura (que confirmam logo depois).
+              ...(obj.payment_status === 'paid' ? { status: 'ativa', eventoEm } : {}),
               atualizadoEm: agora,
             },
             { merge: true },

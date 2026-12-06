@@ -1,28 +1,11 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { httpsCallable } from 'firebase/functions'
 import { Link } from 'react-router-dom'
 import { Clock, CreditCard, AlertTriangle } from 'lucide-react'
-import { functions } from '@/lib/firebase'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/AuthContext'
 import { useTenant } from '@/data/hooks'
 import { useUI } from '@/ui/UIProvider'
-
-type Situacao = 'ativa' | 'pagamento_falhou' | 'teste' | 'teste_acabou'
-
-interface Resposta {
-  situacao: Situacao
-  diasRestantes: number
-  testeAte: string
-  ehDono: boolean
-}
-
-const situacaoFn = httpsCallable<{ restauranteId: string }, Resposta>(functions, 'situacaoDaAssinatura')
-const checkoutFn = httpsCallable<
-  { restauranteId: string; lojas: number; email: string; sucessoUrl: string; cancelUrl: string },
-  { url?: string }
->(functions, 'criarCheckoutAssinatura')
+import { checkoutFn, useSituacaoAssinatura } from './situacao'
 
 /** "25 de novembro", no fuso de Brasília. */
 function diaDoFim(iso: string): string {
@@ -41,17 +24,11 @@ export function BarraTeste() {
   const { adicionarToast } = useUI()
   const [abrindo, setAbrindo] = useState(false)
   const ativo = !!sessao && !sessao.demo
-
-  const q = useQuery({
-    queryKey: [tenant, 'situacao-assinatura'],
-    queryFn: async () => (await situacaoFn({ restauranteId: tenant })).data,
-    enabled: ativo,
-    staleTime: 5 * 60_000,
-    retry: 1,
-  })
+  const q = useSituacaoAssinatura()
 
   const s = q.data
-  if (!ativo || !s || !s.ehDono || s.situacao === 'ativa') return null
+  // Teste acabou: quem cuida disso é a trava (modal), pra todo mundo da loja.
+  if (!ativo || !s || !s.ehDono || s.situacao === 'ativa' || s.situacao === 'teste_acabou') return null
 
   async function assinar() {
     if (!sessao) return
@@ -75,17 +52,13 @@ export function BarraTeste() {
 
   const fim = diaDoFim(s.testeAte)
   const falhou = s.situacao === 'pagamento_falhou'
-  const acabou = s.situacao === 'teste_acabou'
-  const urgente = falhou || acabou || s.diasRestantes <= 3
+  const urgente = falhou || s.diasRestantes <= 3
 
   let titulo: string
   let apoio: string
   if (falhou) {
     titulo = 'O pagamento da assinatura não passou'
     apoio = 'Atualize o cartão pra continuar usando o Tá no Caixa.'
-  } else if (acabou) {
-    titulo = `Seu período de teste terminou em ${fim}`
-    apoio = 'Assine o plano pra continuar lançando e vendo seus números.'
   } else {
     titulo = `Você está no período de teste grátis até ${fim}`
     apoio =
@@ -104,7 +77,7 @@ export function BarraTeste() {
     >
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <span className={cn('mt-0.5 shrink-0', urgente ? 'text-telha-alerta' : 'text-insight-rotulo')}>
-          {falhou || acabou ? <AlertTriangle size={17} /> : <Clock size={17} />}
+          {falhou ? <AlertTriangle size={17} /> : <Clock size={17} />}
         </span>
         <p className="min-w-0 text-insight-texto">
           <b className="font-bold text-tinta">{titulo}.</b> <span className="text-tinta-2">{apoio}</span>
