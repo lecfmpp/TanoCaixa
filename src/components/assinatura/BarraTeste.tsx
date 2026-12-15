@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { httpsCallable } from 'firebase/functions'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Clock, CreditCard, AlertTriangle } from 'lucide-react'
 import { functions } from '@/lib/firebase'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/AuthContext'
 import { useTenant } from '@/data/hooks'
 import { useUI } from '@/ui/UIProvider'
+import { asaasEmTeste } from '@/lib/asaasTeste'
 
 type Situacao = 'ativa' | 'pagamento_falhou' | 'teste' | 'teste_acabou'
 
@@ -40,6 +41,7 @@ export function BarraTeste() {
   const tenant = useTenant()
   const { adicionarToast } = useUI()
   const [abrindo, setAbrindo] = useState(false)
+  const navigate = useNavigate()
   const ativo = !!sessao && !sessao.demo
 
   const q = useQuery({
@@ -55,6 +57,11 @@ export function BarraTeste() {
 
   async function assinar() {
     if (!sessao) return
+    // Teste do Asaas ligado: vai pra tela do plano (onde está o pagamento do Asaas) em vez do Stripe.
+    if (asaasEmTeste()) {
+      navigate('/painel/assinatura')
+      return
+    }
     setAbrindo(true)
     try {
       const { data } = await checkoutFn({

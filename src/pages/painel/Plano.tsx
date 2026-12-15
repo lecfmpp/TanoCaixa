@@ -6,10 +6,12 @@ import { useTenant } from '@/data/hooks'
 import { functions } from '@/lib/firebase'
 import { SectionHeader } from '@/components/layout/SectionHeader'
 import { Cartao } from '@/components/ui/Cartao'
+import { Campo } from '@/components/ui/Campo'
 import { Button } from '@/components/ui/Button'
 import { SeloEmBreve } from '@/components/ui/SeloEmBreve'
 import { DESCONTO_LOJA, PRECO_LOJA, PRECO_LOJA_CHEIO } from '@/data/preco'
 import { brlInteiro } from '@/lib/format'
+import { asaasEmTeste } from '@/lib/asaasTeste'
 import { useUI } from '@/ui/UIProvider'
 
 const INCLUI = [
@@ -30,6 +32,10 @@ export function Plano() {
   const { adicionarToast } = useUI()
   const [lojas, setLojas] = useState(1)
   const [abrindo, setAbrindo] = useState(false)
+  /** Teste do Asaas: só aparece com `?asaas=1` (fica lembrado), até validarmos e trocarmos o Stripe. */
+  const ASAAS_EM_TESTE = asaasEmTeste()
+  const [nomePagador, setNomePagador] = useState('')
+  const [cpfCnpj, setCpfCnpj] = useState('')
 
   async function contratar() {
     if (!sessao) return
@@ -49,6 +55,30 @@ export function Plano() {
     } catch (e) {
       console.error('Erro ao criar checkout:', e)
       adicionarToast({ tipo: 'erro', titulo: 'Não abriu o pagamento', texto: 'Tente de novo em instantes.' })
+      setAbrindo(false)
+    }
+  }
+
+  async function contratarAsaas() {
+    if (!sessao) return
+    setAbrindo(true)
+    try {
+      const criar = httpsCallable(functions, 'criarCheckoutAsaas')
+      const res = await criar({
+        restauranteId: tenant,
+        lojas,
+        nome: nomePagador,
+        cpfCnpj,
+        email: sessao.usuario.email,
+        sucessoUrl: `${window.location.origin}/painel?assinatura=ok`,
+      })
+      const { url } = res.data as { url?: string }
+      if (!url) throw new Error('checkout sem URL')
+      window.location.href = url
+    } catch (e) {
+      console.error('Erro ao criar assinatura no Asaas:', e)
+      const msg = (e as { message?: string }).message
+      adicionarToast({ tipo: 'erro', titulo: 'Não abriu o pagamento', texto: msg || 'Tente de novo em instantes.' })
       setAbrindo(false)
     }
   }
@@ -96,6 +126,17 @@ export function Plano() {
         <p className="mt-3 text-center text-xs text-tinta-4">
           Pagamento seguro pelo Stripe. Cancela quando quiser, sem multa. Troca de cartão e faturas no portal da assinatura.
         </p>
+
+        {ASAAS_EM_TESTE && (
+          <div className="mt-6 flex flex-col gap-3 rounded-cartao border border-dashed border-tinta-4/40 p-4">
+            <div className="text-sm font-bold text-tinta">Teste: pagar pelo Asaas</div>
+            <Campo rotulo="Nome de quem paga" value={nomePagador} onChange={(e) => setNomePagador(e.target.value)} autoComplete="name" />
+            <Campo rotulo="CPF ou CNPJ" value={cpfCnpj} onChange={(e) => setCpfCnpj(e.target.value)} inputMode="numeric" />
+            <Button variante="secundario" bloco onClick={contratarAsaas} disabled={abrindo || nomePagador.trim().length < 3 || cpfCnpj.replace(/\D/g, '').length < 11}>
+              {abrindo ? 'Abrindo o pagamento…' : 'Assinar pelo Asaas (Pix, boleto ou cartão)'}
+            </Button>
+          </div>
+        )}
       </Cartao>
     </div>
   )

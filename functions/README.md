@@ -75,6 +75,28 @@ despesa do mês que acabou de virar. Regras em `src/recorrentes.ts`, gravação 
 Publicar: `firebase deploy --only functions:repetirDespesasRecorrentes`. Para rodar já, sem
 esperar a madrugada: Cloud Scheduler → `firebase-schedule-repetirDespesasRecorrentes-us-central1` → Forçar execução.
 
+## Asaas (assinaturas) — em teste, em paralelo ao Stripe
+
+`functions/src/asaas.ts` expõe `criarCheckoutAsaas`, `faturaAsaas`, `cancelarAssinaturaAsaas` e
+`asaasWebhook`. Não substitui nada do Stripe: as duas convivem em `assinaturas/{restauranteId}`
+(campos `asaasCustomerId`, `asaasSubscriptionId`, `asaasEventoEm`; o `status` é comum).
+No painel, o botão do Asaas só aparece em `/painel/assinatura?asaas=1`.
+
+1. Segredos: `firebase functions:secrets:set ASAAS_API_KEY --project tanocaixa` (chave de
+   **sandbox** `$aact_hmlg_…` aponta sozinha para o sandbox; chave de produção, para produção) e
+   `ASAAS_WEBHOOK_TOKEN` (string aleatória de 32+ caracteres; ler com
+   `firebase functions:secrets:access ASAAS_WEBHOOK_TOKEN --project tanocaixa`).
+2. `firebase deploy --only functions:criarCheckoutAsaas,functions:faturaAsaas,functions:cancelarAssinaturaAsaas,functions:asaasWebhook`
+3. Asaas → Integrações → Webhooks: URL `https://us-central1-tanocaixa.cloudfunctions.net/asaasWebhook`
+   (ou `/api/asaas-webhook` pelo Hosting), **Token de autenticação** = `ASAAS_WEBHOOK_TOKEN`,
+   eventos de **cobranças** e de **assinaturas**. Sandbox e produção têm webhooks separados.
+4. Eventos tratados: `PAYMENT_CONFIRMED`/`PAYMENT_RECEIVED` → ativa; `PAYMENT_OVERDUE`,
+   `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, `PAYMENT_REFUNDED`, `PAYMENT_CHARGEBACK_REQUESTED` →
+   pagamento falhou; `SUBSCRIPTION_DELETED`/`INACTIVATED` → cancelada. Os demais são ignorados.
+   Eventos repetidos (entrega "pelo menos uma vez") são descartados por `asaasEventos/{hash do id}`.
+5. O Asaas não tem portal do cliente: `faturaAsaas` devolve o link da fatura (ver, pagar,
+   comprovante) e `cancelarAssinaturaAsaas` cancela.
+
 ## Stripe (assinaturas)
 
 `src/stripe.ts` expõe `criarCheckoutAssinatura`, `portalAssinatura` e

@@ -18,6 +18,13 @@
           }
         },
         {
+          "source": "/api/asaas-webhook",
+          "function": {
+            "functionId": "asaasWebhook",
+            "region": "us-central1"
+          }
+        },
+        {
           "source": "/api/lead",
           "function": {
             "functionId": "capturarLead",

@@ -287,6 +287,9 @@ export {
   stripeWebhook,
 } from './stripe'
 
+/* ------- Asaas (assinaturas) — em paralelo ao Stripe, até validarmos ------ */
+export { criarCheckoutAsaas, faturaAsaas, cancelarAssinaturaAsaas, asaasWebhook } from './asaas'
+
 /* ------------------- Gemini Vision (foto → lançamento) ------------------- */
 export { analisarFoto, perguntarEstoque } from './gemini'
 
