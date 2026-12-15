@@ -25,7 +25,31 @@
           }
         },
         {
-          "source": "**",
+          "source": "/entrar",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/criar",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/esqueci",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/onboarding",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/convite/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/painel",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/painel/**",
           "destination": "/index.html"
         }
       ],
