@@ -1,27 +1,10 @@
 /* ------------------------------------------------------------------ *
- * Regras puras da assinatura (sem Firebase e sem Stripe), para testar sem rede.
+ * Regras puras da assinatura (sem Firebase e sem rede), para testar sem rede.
  * ------------------------------------------------------------------ */
 import { timingSafeEqual } from 'node:crypto'
 
 /** Situação guardada em `assinaturas/{restauranteId}`. */
 export type Situacao = 'ativa' | 'pagamento_falhou' | 'pendente' | 'cancelada'
-
-/** Status de assinatura do Stripe → o que guardamos. O que não conhecemos NÃO libera nada. */
-export function statusDoStripe(s: string | undefined): Situacao {
-  switch (s) {
-    case 'active':
-    case 'trialing':
-      return 'ativa'
-    case 'past_due':
-    case 'unpaid':
-      return 'pagamento_falhou'
-    case 'canceled':
-    case 'incomplete_expired':
-      return 'cancelada'
-    default:
-      return 'pendente' // incomplete, paused, desconhecido
-  }
-}
 
 const ORIGENS_PERMITIDAS = ['https://tanocaixa.com', 'https://www.tanocaixa.com', 'https://tanocaixa.web.app']
 
@@ -36,7 +19,7 @@ export function urlSegura(url: string | undefined, padrao: string): string {
   }
 }
 
-/** Stripe pode entregar eventos fora de ordem: só vale o que é mais novo que o já gravado. */
+/** Webhooks podem chegar fora de ordem: só vale o que é mais novo que o já gravado. */
 export function eventoEhMaisNovo(eventoEm: number, gravadoEm: number | undefined): boolean {
   return gravadoEm === undefined || eventoEm >= gravadoEm
 }

@@ -11,13 +11,6 @@
       "trailingSlash": false,
       "rewrites": [
         {
-          "source": "/api/stripe-webhook",
-          "function": {
-            "functionId": "stripeWebhook",
-            "region": "us-central1"
-          }
-        },
-        {
           "source": "/api/asaas-webhook",
           "function": {
             "functionId": "asaasWebhook",

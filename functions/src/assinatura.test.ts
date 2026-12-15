@@ -1,21 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  eventoEhMaisNovo, statusDoStripe, urlSegura, fimDoTesteDaConta, situacaoDoPainel, FIM_DO_TESTE,
+  eventoEhMaisNovo, urlSegura, fimDoTesteDaConta, situacaoDoPainel, FIM_DO_TESTE,
   situacaoPeloEventoAsaas, eventoAsaasEm, baseUrlAsaas, tokenConfere, cpfCnpjValido, primeiroVencimento,
 } from './assinatura'
-
-test('status do Stripe vira o nosso; o que não conhecemos NÃO libera nada', () => {
-  assert.equal(statusDoStripe('active'), 'ativa')
-  assert.equal(statusDoStripe('trialing'), 'ativa')
-  assert.equal(statusDoStripe('past_due'), 'pagamento_falhou')
-  assert.equal(statusDoStripe('unpaid'), 'pagamento_falhou')
-  assert.equal(statusDoStripe('canceled'), 'cancelada')
-  assert.equal(statusDoStripe('incomplete_expired'), 'cancelada')
-  assert.equal(statusDoStripe('incomplete'), 'pendente')
-  assert.equal(statusDoStripe('complete'), 'pendente') // status da SESSÃO de checkout, não da assinatura
-  assert.equal(statusDoStripe(undefined), 'pendente')
-})
 
 test('URLs de retorno: só o nosso site; qualquer outra coisa cai no padrão', () => {
   const padrao = 'https://tanocaixa.web.app/painel/assinatura'
