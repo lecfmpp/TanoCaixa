@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { calcularContato, diferencaSegmentos, SEGMENTOS, situacaoDaLoja, type RetratoPessoa } from './contato'
 import { aplicarModo, lerModo } from './envio'
 import { montarLembreteTeste, passoCombinaComSituacao, passoDoTeste } from './lembretesTeste'
-import { emailDoEvento, montarEmailCobranca } from './cobranca'
+import { emailDoEvento, emailDoEventoAsaas, montarEmailCobranca } from './cobranca'
 import { sincronizar, type Estado } from './contatoSync'
 import { clienteResend } from './resend'
 
@@ -304,4 +304,15 @@ test('cliente Resend tenta de novo em 429', async () => {
   const r = clienteResend({ apiKey: 'k', fetchFn: f, intervaloMs: 0, dormir: async () => {} })
   assert.deepEqual(await r.enviar({ from: 'a', to: ['b@x.com'], subject: 's', html: '', text: '' }), { id: 'e1' })
   assert.equal(n, 3)
+})
+
+test('Asaas: 1ª fatura paga confirma, fatura em aberto avisa uma vez, cancelamento avisa', () => {
+  const pago = { payment: { id: 'pay_1', subscription: 'sub_1', value: 149 } }
+  assert.deepEqual(emailDoEventoAsaas('PAYMENT_RECEIVED', pago, false), { tipo: 'ativa', chave: 'ativa_sub_1', valorCentavos: 14900, lojas: 1 })
+  assert.equal(emailDoEventoAsaas('PAYMENT_CONFIRMED', pago, true), null) // não é a 1ª
+  assert.equal(emailDoEventoAsaas('PAYMENT_OVERDUE', pago, true)?.chave, 'falhou_pay_1')
+  assert.equal(emailDoEventoAsaas('PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', pago, true)?.tipo, 'falhou')
+  assert.equal(emailDoEventoAsaas('SUBSCRIPTION_DELETED', { subscription: { id: 'sub_1' } }, true)?.chave, 'cancelada_sub_1')
+  assert.equal(emailDoEventoAsaas('PAYMENT_REFUNDED', pago, true), null)
+  assert.equal(emailDoEventoAsaas('PAYMENT_CREATED', pago, false), null)
 })

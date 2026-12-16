@@ -1,10 +1,10 @@
 /* ------------------------------------------------------------------ *
- * E-mails de cobrança disparados pelo webhook do Stripe (regra e texto,
+ * E-mails de cobrança disparados pelo webhook de pagamento (regra e texto,
  * puros):
  *   invoice.paid (1ª fatura)            → "Pronto: a loja está assinada"
  *   invoice.payment_failed (1ª e última tentativa) → "Não conseguimos cobrar"
  *   customer.subscription.deleted       → "Sua assinatura foi cancelada"
- * O recibo de cada mês é do próprio Stripe (ligar no painel do Stripe).
+ * O pagamento é pelo Asaas (asaasWebhook): ver emailDoEventoAsaas.
  * ------------------------------------------------------------------ */
 import { renderizar, type EmailPronto } from './catalogo'
 import { comUtm, URL_SITE } from './layout'
@@ -43,6 +43,32 @@ export function emailDoEvento(tipoEvento: string, obj: Obj): EmailCobranca | nul
   }
   if (tipoEvento === 'customer.subscription.deleted') {
     return { tipo: 'cancelada', chave: `cancelada_${obj.id}`, encerradaEm: iso(obj.ended_at) ?? iso(obj.canceled_at) }
+  }
+  return null
+}
+
+/**
+ * Asaas: qual e-mail (se algum) o evento pede.
+ *   PAYMENT_CONFIRMED/RECEIVED da 1ª fatura   → assinatura ativa
+ *   PAYMENT_OVERDUE / cartão recusado          → fatura em aberto (uma vez por cobrança)
+ *   SUBSCRIPTION_DELETED/INACTIVATED           → cancelada
+ * Estorno e chargeback não mandam e-mail automático.
+ */
+export function emailDoEventoAsaas(evento: string, corpo: Obj, jaPagouAntes: boolean): EmailCobranca | null {
+  const pagamento = (corpo.payment ?? {}) as Obj
+  const assinatura = (corpo.subscription ?? {}) as Obj
+  if (evento === 'PAYMENT_CONFIRMED' || evento === 'PAYMENT_RECEIVED') {
+    if (jaPagouAntes) return null
+    const sub = (pagamento.subscription as string | undefined) ?? (pagamento.id as string | undefined)
+    return { tipo: 'ativa', chave: `ativa_${sub}`, valorCentavos: Math.round((Number(pagamento.value) || 0) * 100), lojas: 1 }
+  }
+  if (evento === 'PAYMENT_OVERDUE' || evento === 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED') {
+    if (!pagamento.id) return null
+    return { tipo: 'falhou', chave: `falhou_${pagamento.id}`, ultimaTentativa: false }
+  }
+  if (evento === 'SUBSCRIPTION_DELETED' || evento === 'SUBSCRIPTION_INACTIVATED') {
+    if (!assinatura.id) return null
+    return { tipo: 'cancelada', chave: `cancelada_${assinatura.id}` }
   }
   return null
 }

@@ -279,13 +279,8 @@ export const ifoodWebhook = onRequest({ secrets: SEGREDOS }, async (req, res) =>
   res.status(202).send('ok')
 })
 
-/* -------------------------- Stripe (assinaturas) ------------------------- */
-export {
-  criarCheckoutAssinatura,
-  situacaoDaAssinatura,
-  portalAssinatura,
-  stripeWebhook,
-} from './stripe'
+/* ------------------------- Asaas (assinaturas) --------------------------- */
+export { situacaoDaAssinatura, criarCheckoutAsaas, faturaAsaas, cancelarAssinaturaAsaas, asaasWebhook } from './asaas'
 
 /* ------------------- Gemini Vision (foto → lançamento) ------------------- */
 export { analisarFoto, perguntarEstoque } from './gemini'

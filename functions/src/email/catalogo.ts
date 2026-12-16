@@ -40,7 +40,7 @@ function l(caminho: string, id: string, comLoja = false): string {
   if (comLoja) u += '&loja={{{LOJA_ID}}}'
   return ancora ? `${u}#${ancora}` : u
 }
-const PRECO = 'O plano é R$ 149 por loja/mês, no cartão. Cancela quando quiser, sem multa.'
+const PRECO = 'O plano é R$ 149 por loja/mês, no Pix, boleto ou cartão. Cancela quando quiser, sem multa.'
 const M_DONO_TESTE = 'Você recebe este aviso porque é dono de uma loja no Tá no Caixa em período de teste.'
 const M_ASSINATURA = 'Você recebe este e-mail porque é dono de uma loja com assinatura no Tá no Caixa.'
 const M_ACESSO = 'Você recebe este e-mail porque ele foi pedido na sua conta do Tá no Caixa. Se não foi você, ignore.'
@@ -196,20 +196,20 @@ export const CATALOGO: DefEmail[] = [
     titulo: 'Pronto: a {{{LOJA}}} está assinada',
     blocos: [
       { p: '{{{NOME_VIRGULA}}}obrigado por assinar o Tá no Caixa. Está tudo liberado, é só seguir lançando.' },
-      { lista: ['Valor: {{{VALOR}}} por mês', '{{{PROXIMA}}}', 'O recibo de cada mês chega por e-mail, enviado pelo Stripe.', 'A nota fiscal é emitida à parte e enviada depois.'] },
+      { lista: ['Valor: {{{VALOR}}} por mês', '{{{PROXIMA}}}', 'As faturas e os comprovantes ficam em Assinatura › Ver fatura, no app.', 'A nota fiscal é emitida à parte e enviada depois.'] },
       { botao: { texto: 'Abrir o Tá no Caixa', url: l('/painel', 'cobranca-ativa', true) } },
-      { nota: 'Para trocar o cartão, ver faturas ou cancelar: Assinatura › Trocar cartão e ver faturas, no app.' },
+      { nota: 'Para ver faturas ou cancelar, é na tela Assinatura do app.' },
     ],
     motivo: M_ASSINATURA,
     variaveis: { NOME_VIRGULA: 'Maria, ', ...LOJA, VALOR: 'R$ 149,00', PROXIMA: 'Próxima cobrança: 6 de dezembro' },
   },
   {
     id: 'cobranca-falhou', tipo: 'transacional', segmento: 'TNC · Pagamento falhou (1ª tentativa)',
-    assunto: 'Não conseguimos cobrar o cartão da {{{LOJA}}}', previa: 'Troque o cartão em um minuto para não interromper o acesso.', rotulo: 'Assinatura',
-    titulo: 'Não conseguimos cobrar o cartão da {{{LOJA}}}',
+    assunto: 'A fatura da {{{LOJA}}} está em aberto', previa: 'Pague a fatura para não interromper o acesso.', rotulo: 'Assinatura',
+    titulo: 'A fatura da {{{LOJA}}} está em aberto',
     blocos: [
-      { p: '{{{NOME_VIRGULA}}}a cobrança da assinatura não passou. Acontece: cartão vencido, limite ou bloqueio do banco. {{{QUANDO}}}' },
-      { botao: { texto: 'Trocar o cartão', url: '{{{LINK}}}' } },
+      { p: '{{{NOME_VIRGULA}}}a fatura da assinatura venceu e ainda não foi paga, ou o cartão recusou a cobrança. Pague no Pix, boleto ou cartão para não interromper o acesso. {{{QUANDO}}}' },
+      { botao: { texto: 'Ver e pagar a fatura', url: '{{{LINK}}}' } },
       { nota: 'Seus lançamentos continuam guardados.' },
     ],
     motivo: M_ASSINATURA,
@@ -217,11 +217,11 @@ export const CATALOGO: DefEmail[] = [
   },
   {
     id: 'cobranca-falhou-final', tipo: 'transacional', segmento: 'TNC · Pagamento falhou (última tentativa)',
-    assunto: 'Última tentativa: a cobrança da {{{LOJA}}} não passou', previa: 'Atualize o cartão para não interromper o acesso.', rotulo: 'Assinatura',
+    assunto: 'Última tentativa: a cobrança da {{{LOJA}}} não passou', previa: 'Pague a fatura para não interromper o acesso.', rotulo: 'Assinatura',
     titulo: 'A cobrança da {{{LOJA}}} não passou de novo',
     blocos: [
-      { p: '{{{NOME_VIRGULA}}}tentamos cobrar algumas vezes e o cartão não passou. Para não interromper o acesso da loja, atualize o cartão.' },
-      { botao: { texto: 'Trocar o cartão', url: '{{{LINK}}}' } },
+      { p: '{{{NOME_VIRGULA}}}a fatura da assinatura continua em aberto. Para não interromper o acesso da loja, pague no Pix, boleto ou cartão.' },
+      { botao: { texto: 'Ver e pagar a fatura', url: '{{{LINK}}}' } },
       { nota: 'Seus lançamentos continuam guardados.' },
     ],
     motivo: M_ASSINATURA,

@@ -60,7 +60,7 @@ test('botões: cada um leva pra tela que promete, e os da loja levam a loja', ()
       if (/^Lançar/.test(texto)) assert.match(url, /[?&]acao=(fechamento|despesa|estoque)/, `${d.id}: "${texto}" não abre o lançamento`)
       if (/equipe/i.test(texto)) assert.match(url, /\/painel\/configuracoes\/equipe\?/, `${d.id}: "${texto}"`)
       if (/^Assinar/.test(texto)) assert.match(url, /\/painel\/assinatura\?.*assinar=1/, `${d.id}`)
-      if (/cartão/.test(texto)) assert.match(url, /\/painel\/assinatura\?.*portal=1/, `${d.id}`)
+      if (/fatura/.test(texto)) assert.match(url, /\/painel\/assinatura\?.*portal=1/, `${d.id}`)
       if (url.includes('{{{') || url.includes('%7B')) assert.fail(`${d.id}: link com variável sobrando`)
       if (d.variaveis.LOJA_ID && url.includes('/painel') && !url.includes('/painel/rede') && !/[?&]loja=/.test(url) && !url.includes('assinatura')) assert.fail(`${d.id}: "${texto}" não leva a loja`)
     }
