@@ -1,6 +1,7 @@
 /* Começa o teste de 14 dias de cada restaurante novo, em assinaturas/{rid}.
- * create() falha se o doc já existe: loja extra (aberta por abrirLojaExtra já
- * com o status de quem paga) e quem já assinou não são mexidos. Demonstração fica de fora. */
+ * create() falha se o doc já existe: quem já tem teste ou assinatura não é mexido.
+ * Loja de rede também ganha o doc, mas quem vale é a conta do dono (ver asaas.ts).
+ * Demonstração fica de fora. */
 import { onDocumentCreated } from 'firebase-functions/v2/firestore'
 import { getFirestore } from 'firebase-admin/firestore'
 import { fimDoTeste } from './assinatura'
