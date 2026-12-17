@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------ *
  * "Pedir pra quem paga": quem está usando o Tá no Caixa (dono, gerente,
  * caixa…) manda o link de pagamento da assinatura pro responsável, por
- * WhatsApp ou e-mail. Regras puras (sem Firebase, sem Stripe, sem rede),
+ * WhatsApp ou e-mail. Regras puras (sem Firebase, sem Asaas, sem rede),
  * pra testar sem nada ligado. O tom é leve: nada de "cobrança".
  * ------------------------------------------------------------------ */
 
@@ -48,7 +48,7 @@ export function textoDoPedido(p: { quem?: string; loja?: string; url: string }):
     '',
     `O período de teste do Tá no Caixa de ${loja} terminou. Tá tudo certo e os números estão guardados, nada se perdeu.`,
     '',
-    'Pra gente continuar usando, falta só ativar o plano por este link:',
+    'Pra gente continuar usando, falta só ativar o plano por este link (Pix, boleto ou cartão):',
     p.url,
     '',
     'Valeu! 🙌',
@@ -67,13 +67,13 @@ export function emailDoPedido(p: { quem?: string; loja?: string; url: string }):
   const paragrafos = [
     `Oi! ${quem ? `Aqui é ${quem}, ` : ''}tudo bem?`,
     `O período de teste do Tá no Caixa de ${loja} terminou. Tá tudo certo e os números estão guardados, nada se perdeu.`,
-    'Pra gente continuar usando, falta só ativar o plano pelo botão abaixo. O pagamento é feito com cartão, num ambiente seguro do Stripe.',
+    'Pra gente continuar usando, falta só ativar o plano pelo botão abaixo. Dá pra pagar com Pix, boleto ou cartão, pelo Asaas.',
   ]
   const html =
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1d2b2a;max-width:520px">` +
     paragrafos.map((l) => `<p>${escapaHtml(l)}</p>`).join('') +
     `<p><a href="${escapaHtml(p.url)}" style="display:inline-block;background:#2E5F73;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">Ativar o plano</a></p>` +
-    `<p style="font-size:13px;color:#5b6b6a">O link vale por 24 horas. Se expirar, é só pedir outro pelo Tá no Caixa.</p>` +
+    `<p style="font-size:13px;color:#5b6b6a">O link vale por 7 dias. Se expirar, é só pedir outro pelo Tá no Caixa.</p>` +
     `<p>Valeu!</p></div>`
   return { assunto, html, text }
 }

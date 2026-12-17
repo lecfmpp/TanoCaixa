@@ -1,11 +1,8 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Clock, CreditCard, AlertTriangle } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/AuthContext'
-import { useTenant } from '@/data/hooks'
-import { useUI } from '@/ui/UIProvider'
-import { checkoutFn, useSituacaoAssinatura } from './situacao'
+import { useSituacaoAssinatura } from './situacao'
 
 /** "25 de novembro", no fuso de Brasília. */
 function diaDoFim(iso: string): string {
@@ -14,41 +11,18 @@ function diaDoFim(iso: string): string {
 
 /**
  * Aviso no topo do painel pro DONO da loja aberta: está no teste grátis e até
- * quando. "Assinar plano" já abre o pagamento do Stripe pra esta loja (uma
- * assinatura comum, 1 loja). Some quando a assinatura está ativa, na
+ * quando. "Assinar plano" leva à tela do plano, onde se paga pelo Asaas
+ * (Pix, boleto ou cartão) pra esta loja. Some quando a assinatura está ativa, na
  * demonstração e pra quem não é dono (quem paga é o dono).
  */
 export function BarraTeste() {
   const { sessao } = useAuth()
-  const tenant = useTenant()
-  const { adicionarToast } = useUI()
-  const [abrindo, setAbrindo] = useState(false)
   const ativo = !!sessao && !sessao.demo
   const q = useSituacaoAssinatura()
 
   const s = q.data
   // Teste acabou: quem cuida disso é a trava (modal), pra todo mundo da loja.
   if (!ativo || !s || !s.ehDono || s.situacao === 'ativa' || s.situacao === 'teste_acabou') return null
-
-  async function assinar() {
-    if (!sessao) return
-    setAbrindo(true)
-    try {
-      const { data } = await checkoutFn({
-        restauranteId: tenant,
-        lojas: 1,
-        email: sessao.usuario.email,
-        sucessoUrl: `${window.location.origin}/painel?assinatura=ok`,
-        cancelUrl: `${window.location.origin}/painel`,
-      })
-      if (!data.url) throw new Error('checkout sem URL')
-      window.location.href = data.url
-    } catch (e) {
-      console.error('checkout:', e)
-      adicionarToast({ tipo: 'erro', titulo: 'Não abriu o pagamento', texto: 'Tente de novo em instantes.' })
-      setAbrindo(false)
-    }
-  }
 
   const fim = diaDoFim(s.testeAte)
   const falhou = s.situacao === 'pagamento_falhou'
@@ -58,7 +32,7 @@ export function BarraTeste() {
   let apoio: string
   if (falhou) {
     titulo = 'O pagamento da assinatura não passou'
-    apoio = 'Atualize o cartão pra continuar usando o Tá no Caixa.'
+    apoio = 'Pague a fatura em aberto pra continuar usando o Tá no Caixa.'
   } else {
     titulo = `Você está no período de teste grátis até ${fim}`
     apoio =
@@ -83,24 +57,13 @@ export function BarraTeste() {
           <b className="font-bold text-tinta">{titulo}.</b> <span className="text-tinta-2">{apoio}</span>
         </p>
       </div>
-      {falhou ? (
-        <Link
-          to="/painel/assinatura"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-botao bg-telhado px-4 py-2 text-sm font-bold text-creme transition hover:brightness-95 cel:self-auto"
-        >
-          <CreditCard size={15} />
-          Atualizar pagamento
-        </Link>
-      ) : (
-        <button
-          onClick={assinar}
-          disabled={abrindo}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-botao bg-telhado px-4 py-2 text-sm font-bold text-creme transition hover:brightness-95 disabled:opacity-60 cel:self-auto"
-        >
-          <CreditCard size={15} />
-          {abrindo ? 'Abrindo pagamento…' : 'Assinar plano'}
-        </button>
-      )}
+      <Link
+        to="/painel/assinatura"
+        className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-botao bg-telhado px-4 py-2 text-sm font-bold text-creme transition hover:brightness-95 cel:self-auto"
+      >
+        <CreditCard size={15} />
+        {falhou ? 'Pagar fatura' : 'Assinar plano'}
+      </Link>
     </div>
   )
 }

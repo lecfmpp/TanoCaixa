@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { CreditCard, Loader2, Mail, MessageCircle, RefreshCw, ShieldCheck, Smile } from 'lucide-react'
 import { FirebaseError } from 'firebase/app'
 import { cn } from '@/lib/cn'
@@ -7,11 +7,11 @@ import { useAuth } from '@/auth/AuthContext'
 import { useTenant } from '@/data/hooks'
 import { PRECO_LOJA } from '@/data/preco'
 import { useUI } from '@/ui/UIProvider'
-import { checkoutFn, pedirPagamentoFn, useSituacaoAssinatura, useVoltouDoPagamento } from './situacao'
+import { pedirPagamentoFn, useSituacaoAssinatura, useVoltouDoPagamento } from './situacao'
 
 type Canal = 'whatsapp' | 'email'
 
-/** Quanto tempo esperar o webhook do Stripe depois do checkout antes de voltar a mostrar a trava. */
+/** Quanto tempo esperar o webhook do Asaas depois do pagamento antes de voltar a mostrar a trava. */
 const ESPERA_CONFIRMACAO_MS = 90_000
 
 /** "(11) 98888-7777" enquanto digita. */
@@ -31,9 +31,11 @@ function mensagemDoErro(e: unknown): string {
 /**
  * Trava do painel quando o teste grátis acabou e a loja ainda não assinou.
  * Tom leve, sem cobrança: os números estão guardados, falta só ativar o plano.
- * Quem pode pagar (dono/gestão) abre o checkout; qualquer pessoa da loja pode
+ * Quem pode pagar (dono/gestão) vai pra tela do plano (Asaas pede nome e
+ * CPF/CNPJ); qualquer pessoa da loja pode
  * mandar o link pro responsável por WhatsApp ou e-mail. Some sozinha assim
- * que o webhook do Stripe marca a assinatura como ativa.
+ * que o webhook do Asaas marca a assinatura como ativa. A tela do plano
+ * (/painel/assinatura) fica de fora da trava, senão não teria onde pagar.
  */
 export function TravaAssinatura() {
   const { sessao, sair } = useAuth()
@@ -42,8 +44,9 @@ export function TravaAssinatura() {
   const q = useSituacaoAssinatura()
   const voltou = useVoltouDoPagamento()
   const [busca, setBusca] = useSearchParams()
+  const { pathname } = useLocation()
+  const navegar = useNavigate()
 
-  const [abrindo, setAbrindo] = useState(false)
   const [canal, setCanal] = useState<Canal>('whatsapp')
   const [whats, setWhats] = useState('')
   const [email, setEmail] = useState('')
@@ -71,29 +74,10 @@ export function TravaAssinatura() {
   }, [voltou, ativa, adicionarToast, busca, setBusca])
 
   if (!sessao || sessao.demo || !s || s.situacao !== 'teste_acabou') return null
+  if (pathname.startsWith('/painel/assinatura')) return null
 
   const confirmando = voltou && !esperaAcabou
   const podePagar = s.podePagar ?? s.ehDono
-
-  async function pagar() {
-    if (!sessao) return
-    setAbrindo(true)
-    try {
-      const { data } = await checkoutFn({
-        restauranteId: tenant,
-        lojas: 1,
-        email: sessao.usuario.email,
-        sucessoUrl: `${window.location.origin}/painel?assinatura=ok`,
-        cancelUrl: `${window.location.origin}/painel`,
-      })
-      if (!data.url) throw new Error('checkout sem URL')
-      window.location.href = data.url
-    } catch (e) {
-      console.error('checkout:', e)
-      adicionarToast({ tipo: 'erro', titulo: 'Não abriu o pagamento', texto: 'Tente de novo em instantes.' })
-      setAbrindo(false)
-    }
-  }
 
   async function enviar(ev: FormEvent) {
     ev.preventDefault()
@@ -143,7 +127,7 @@ export function TravaAssinatura() {
               <h2 id="trava-titulo" className="text-tinta" style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.02em' }}>
                 Confirmando seu pagamento…
               </h2>
-              <p className="pretty text-sm text-tinta-2">Leva só alguns segundos. O painel libera sozinho assim que o Stripe avisar.</p>
+              <p className="pretty text-sm text-tinta-2">Com Pix leva só alguns segundos; boleto pode levar até 3 dias úteis. O painel libera sozinho assim que o Asaas avisar.</p>
             </div>
           ) : (
             <>
@@ -161,15 +145,14 @@ export function TravaAssinatura() {
               {podePagar && (
                 <>
                   <button
-                    onClick={pagar}
-                    disabled={abrindo}
-                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-botao bg-telhado px-4 py-3 text-sm font-bold text-creme shadow-telhado transition hover:brightness-95 disabled:opacity-60"
+                    onClick={() => navegar('/painel/assinatura')}
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-botao bg-telhado px-4 py-3 text-sm font-bold text-creme shadow-telhado transition hover:brightness-95"
                   >
-                    {abrindo ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
-                    {abrindo ? 'Abrindo pagamento…' : `Ativar o plano · R$ ${PRECO_LOJA}/mês`}
+                    <CreditCard size={16} />
+                    {`Ativar o plano · R$ ${PRECO_LOJA}/mês`}
                   </button>
                   <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-tinta-4">
-                    <ShieldCheck size={13} /> Pagamento com cartão, pelo Stripe
+                    <ShieldCheck size={13} /> Pix, boleto ou cartão, pelo Asaas
                   </p>
                 </>
               )}

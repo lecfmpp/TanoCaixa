@@ -32,13 +32,13 @@ test('limite por hora', () => {
 })
 
 test('mensagem leve, com link, sem cara de cobrança', () => {
-  const t = textoDoPedido({ quem: 'Ana Souza', loja: 'Kebab Store', url: 'https://checkout.stripe.com/x' })
+  const t = textoDoPedido({ quem: 'Ana Souza', loja: 'Kebab Store', url: 'https://tanocaixa.com/pagar/x' })
   assert.match(t, /Aqui é Ana,/)
   assert.match(t, /Kebab Store/)
   assert.match(t, /números estão guardados/)
-  assert.match(t, /https:\/\/checkout\.stripe\.com\/x/)
+  assert.match(t, /https:\/\/tanocaixa\.com\/pagar\/x/)
   assert.doesNotMatch(t, /cobran|d[ée]bito|atras/i)
-  const e = emailDoPedido({ loja: '<b>X</b>', url: 'https://checkout.stripe.com/x?a=1&b=2' })
+  const e = emailDoPedido({ loja: '<b>X</b>', url: 'https://tanocaixa.com/pagar/x?a=1&b=2' })
   assert.doesNotMatch(e.html, /<b>X<\/b>/) // escapado
   assert.match(e.html, /a=1&amp;b=2/)
 })

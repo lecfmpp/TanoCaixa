@@ -18,17 +18,19 @@ export interface RespostaSituacao {
 
 const situacaoFn = httpsCallable<{ restauranteId: string }, RespostaSituacao>(functions, 'situacaoDaAssinatura')
 
-export const checkoutFn = httpsCallable<
-  { restauranteId: string; lojas: number; email: string; sucessoUrl: string; cancelUrl: string },
-  { url?: string }
->(functions, 'criarCheckoutAssinatura')
-
 export const pedirPagamentoFn = httpsCallable<
   { restauranteId: string; canal: 'whatsapp' | 'email'; destino: string },
   { ok: boolean; waUrl?: string }
 >(functions, 'pedirPagamentoAoResponsavel')
 
-/** Voltou do checkout do Stripe (?assinatura=ok): o webhook pode levar alguns segundos. */
+/** Página pública /pagar/{token}: dados do pedido e ida pra fatura do Asaas (sem login). */
+export const verPedidoFn = httpsCallable<{ token: string }, { loja: string; lojas: number; valor: number; ativa: boolean }>(functions, 'verPedidoPagamento')
+export const pagarPorPedidoFn = httpsCallable<
+  { token: string; nome: string; cpfCnpj: string; email?: string },
+  { url: string }
+>(functions, 'pagarPorPedido')
+
+/** Voltou do pagamento no Asaas (?assinatura=ok): o webhook pode levar alguns segundos. */
 export function useVoltouDoPagamento(): boolean {
   const [busca] = useSearchParams()
   return busca.get('assinatura') === 'ok'

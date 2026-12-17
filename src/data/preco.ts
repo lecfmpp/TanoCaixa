@@ -1,6 +1,6 @@
 /* Preço público do Tá no Caixa — usado pela landing e pela página de
- * assinatura. O que o Stripe cobra de fato vive em
- * functions/src/stripe.ts (PRECO_LOJA_CENTAVOS): mudou aqui, mude lá. */
+ * assinatura. O que o Asaas cobra de fato vive em
+ * functions/src/asaas.ts (PRECO_LOJA_REAIS): mudou aqui, mude lá. */
 
 /** Valor cobrado por loja, por mês (sem PDV e CMV, que estão em breve). */
 export const PRECO_LOJA = 149
