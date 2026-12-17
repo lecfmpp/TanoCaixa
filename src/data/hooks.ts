@@ -251,7 +251,7 @@ export function useCriarRede() {
   })
 }
 
-/** Abre uma loja nova dentro da rede (loja extra do Pro, cobrada no Stripe). */
+/** Abre uma loja nova dentro da rede (loja extra do Pro, cobrada na assinatura do Asaas). */
 export function useAbrirLoja() {
   const { sessao } = useAuth()
   const rede = useRede()

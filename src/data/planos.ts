@@ -5,7 +5,7 @@
  * no servidor (abrirLojaExtra).
  *
  * O estado vem de `assinaturas/{restauranteId}`, que só o servidor grava
- * (gatilho comecarTeste, webhook do Stripe e functions); o app só lê.
+ * (gatilho comecarTeste, webhook do Asaas e functions); o app só lê.
  * Espelha functions/src/assinatura.ts.
  * ------------------------------------------------------------------ */
 

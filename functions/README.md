@@ -75,57 +75,38 @@ despesa do mês que acabou de virar. Regras em `src/recorrentes.ts`, gravação 
 Publicar: `firebase deploy --only functions:repetirDespesasRecorrentes`. Para rodar já, sem
 esperar a madrugada: Cloud Scheduler → `firebase-schedule-repetirDespesasRecorrentes-us-central1` → Forçar execução.
 
-## Stripe (assinaturas): teste de 14 dias + Pro
+## Asaas (assinaturas)
 
-`src/stripe.ts` expõe `criarCheckoutAssinatura`, `portalAssinatura`,
-`abrirLojaExtra` e `stripeWebhook`; `src/testeTrigger.ts` expõe `comecarTeste`.
-Sem Stripe Tax (não cobre o Brasil): o preço já sai com imposto embutido e a
-NF é emitida fora do Stripe.
+`functions/src/asaas.ts` expõe `criarCheckoutAsaas`, `faturaAsaas`, `cancelarAssinaturaAsaas`,
+`abrirLojaExtra`, `asaasWebhook` e `situacaoDaAssinatura` (lê o status pro painel);
+`src/testeTrigger.ts` expõe `comecarTeste`. Estado em `assinaturas/{restauranteId}`
+(coleção só do servidor: `status`, `testeDesde`, `testeAte`, `lojas`, `pagadorId`,
+`asaasCustomerId`, `asaasSubscriptionId`, `asaasEventoEm`).
 
 **Plano único** (`src/assinatura.ts`, espelhado em `src/data/planos.ts` e `src/data/preco.ts` do app):
-- **Teste**: 14 dias com tudo liberado pra 1 loja, sem cartão. Começa sozinho
-  quando o restaurante nasce (`comecarTeste`). Vencido **não trava nada**: o
-  app só mostra o aviso pra assinar (dono e gestão).
-- **Pro**: R$ 149/mês a primeira loja + R$ 79/mês por loja extra da rede.
-  Assinatura com dois itens (Prices com lookup_key `tanocaixa_pro_loja` e
-  `tanocaixa_pro_loja_extra`, criados sozinhos na primeira chamada).
+- **Teste**: 14 dias com tudo liberado pra 1 loja, sem cartão. Começa sozinho quando o
+  restaurante nasce (`comecarTeste`). Vencido **não trava nada**: o app só mostra o aviso pra assinar.
+- **Pro**: R$ 149/mês a primeira loja + R$ 79/mês por loja extra da rede. O checkout conta as
+  lojas da rede no servidor; no 1º pagamento as outras lojas da rede ganham `pagadorId`.
+- **Loja extra** é a única coisa que exige o Pro pago: `abrirLojaExtra` sobe o valor da assinatura
+  no Asaas (`updatePendingPayments`) e só então cria a loja. O webhook copia o status pras extras.
+- **Migração** (14 dias a partir de agora pra quem já existe): `node scripts/migrar-teste-14-dias.cjs`
+  (só mostra) e `--aplicar` (grava).
 
-**Onde mora**: `assinaturas/{restauranteId}` (só o servidor grava; a equipe da
-loja lê pelas regras). Pago = `status` `ativa` ou `pagamento_falhou`; senão,
-vale `testeAte`. Loja extra tem `pagadorId` (a loja que paga) e o webhook copia
-o status pra ela.
-
-**Loja extra** é a única coisa que exige o Pro pago: `abrirLojaExtra` soma 1 no
-item "loja extra" com `proration_behavior: always_invoice` +
-`payment_behavior: error_if_incomplete`. Cartão recusado = erro e nenhuma loja criada.
-
-**Migração** (14 dias a partir de agora pra quem já existe):
-`node scripts/migrar-teste-14-dias.cjs` (só mostra) e `--aplicar` (grava).
-Quem paga, loja extra e teste ainda válido ficam de fora.
-
-### Setup
-
-1. Segredos: `firebase functions:secrets:set STRIPE_SECRET_KEY` (chave da
-   organização; a conta alvo vai no header `Stripe-Context`, ver
-   `STRIPE_ACCOUNT_ID` em `src/stripe.ts`) e `STRIPE_WEBHOOK_SECRET`.
-2. Webhook: `https://us-central1-tanocaixa.cloudfunctions.net/stripeWebhook`,
-   eventos `checkout.session.completed`, `customer.subscription.created`,
-   `customer.subscription.updated`, `customer.subscription.deleted`,
-   `invoice.paid`, `invoice.payment_failed`.
-3. Customer Portal ativo em Settings → Billing → Customer portal (sem isso,
-   `portalAssinatura` falha).
-4. Deploy: `firebase deploy --only functions,firestore:rules`.
-
-### Teste em modo de teste
-
-1. Com `sk_test_…` e o `whsec_…` do webhook de teste, entre numa conta real
-   (não a demo) e abra `/painel/assinatura` → "Assinar o Pro".
-2. Cartão `4242 4242 4242 4242`, validade futura, CVC qualquer.
-3. Volta pra `/painel/assinatura?assinatura=ok`; em `assinaturas/{id}` o
-   `status` vira `ativa` e a página mostra "Você está no Pro".
-4. Rede → "Abrir loja": a assinatura ganha o item "loja extra" (qtd 1) e sai uma
-   invoice proporcional. Com `4000 0000 0000 0341` no portal, a loja não abre.
-5. "Gerenciar assinatura" abre o portal; cancelar → `status` `cancelada` → aviso de assinar (nada trava).
+1. Segredos: `firebase functions:secrets:set ASAAS_API_KEY --project tanocaixa` (chave de
+   **sandbox** `$aact_hmlg_…` aponta sozinha para o sandbox; chave de produção, para produção) e
+   `ASAAS_WEBHOOK_TOKEN` (string aleatória de 32+ caracteres; ler com
+   `firebase functions:secrets:access ASAAS_WEBHOOK_TOKEN --project tanocaixa`).
+2. `firebase deploy --only functions:criarCheckoutAsaas,functions:faturaAsaas,functions:cancelarAssinaturaAsaas,functions:asaasWebhook,functions:abrirLojaExtra,functions:comecarTeste`
+3. Asaas → Integrações → Webhooks: URL `https://us-central1-tanocaixa.cloudfunctions.net/asaasWebhook`
+   (ou `/api/asaas-webhook` pelo Hosting), **Token de autenticação** = `ASAAS_WEBHOOK_TOKEN`,
+   eventos de **cobranças** e de **assinaturas**. Sandbox e produção têm webhooks separados.
+4. Eventos tratados: `PAYMENT_CONFIRMED`/`PAYMENT_RECEIVED` → ativa; `PAYMENT_OVERDUE`,
+   `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, `PAYMENT_REFUNDED`, `PAYMENT_CHARGEBACK_REQUESTED` →
+   pagamento falhou; `SUBSCRIPTION_DELETED`/`INACTIVATED` → cancelada. Os demais são ignorados.
+   Eventos repetidos (entrega "pelo menos uma vez") são descartados por `asaasEventos/{hash do id}`.
+5. O Asaas não tem portal do cliente: `faturaAsaas` devolve o link da fatura (ver, pagar,
+   comprovante) e `cancelarAssinaturaAsaas` cancela.
 
 ## Avisos no WhatsApp (Green-API)
 

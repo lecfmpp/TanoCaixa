@@ -1,5 +1,5 @@
 /* Preço público do Tá no Caixa — usado pela landing e pela página de
- * assinatura. O que o Stripe cobra de fato vive em
+ * assinatura. O que o Asaas cobra de fato vive em
  * functions/src/assinatura.ts (PRECO_LOJA_CENTAVOS e PRECO_LOJA_EXTRA_CENTAVOS):
  * mudou aqui, mude lá. */
 

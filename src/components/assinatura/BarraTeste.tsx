@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { httpsCallable } from 'firebase/functions'
 import { Link } from 'react-router-dom'
@@ -7,7 +6,6 @@ import { functions } from '@/lib/firebase'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/AuthContext'
 import { useTenant } from '@/data/hooks'
-import { useUI } from '@/ui/UIProvider'
 
 type Situacao = 'ativa' | 'pagamento_falhou' | 'teste' | 'teste_acabou'
 
@@ -21,10 +19,6 @@ interface Resposta {
 }
 
 const situacaoFn = httpsCallable<{ restauranteId: string }, Resposta>(functions, 'situacaoDaAssinatura')
-const checkoutFn = httpsCallable<
-  { restauranteId: string; lojas: number; email: string; sucessoUrl: string; cancelUrl: string },
-  { url?: string }
->(functions, 'criarCheckoutAssinatura')
 
 /** "25/11", no fuso de Brasília. */
 function diaDoFim(iso: string): string {
@@ -43,15 +37,13 @@ function fracaoRestante(s: Resposta): number {
 
 /**
  * Aviso no topo do painel pro DONO da loja aberta: está no teste grátis e até
- * quando. "Assinar plano" já abre o pagamento do Stripe pra esta loja (R$ 149;
- * se a loja tiver rede, o servidor soma as outras lojas a R$ 79). Some quando a assinatura está ativa, na
+ * quando. "Assinar" leva à tela do plano, onde se paga pelo Asaas (Pix, boleto
+ * ou cartão): R$ 149 a primeira loja, + R$ 79 cada loja extra da rede. Some quando a assinatura está ativa, na
  * demonstração e pra quem não é dono (quem paga é o dono).
  */
 export function BarraTeste() {
   const { sessao } = useAuth()
   const tenant = useTenant()
-  const { adicionarToast } = useUI()
-  const [abrindo, setAbrindo] = useState(false)
   const ativo = !!sessao && !sessao.demo
 
   const q = useQuery({
@@ -64,26 +56,6 @@ export function BarraTeste() {
 
   const s = q.data
   if (!ativo || !s || !s.ehDono || s.situacao === 'ativa') return null
-
-  async function assinar() {
-    if (!sessao) return
-    setAbrindo(true)
-    try {
-      const { data } = await checkoutFn({
-        restauranteId: tenant,
-        lojas: 1,
-        email: sessao.usuario.email,
-        sucessoUrl: `${window.location.origin}/painel?assinatura=ok`,
-        cancelUrl: `${window.location.origin}/painel`,
-      })
-      if (!data.url) throw new Error('checkout sem URL')
-      window.location.href = data.url
-    } catch (e) {
-      console.error('checkout:', e)
-      adicionarToast({ tipo: 'erro', titulo: 'Não abriu o pagamento', texto: 'Tente de novo em instantes.' })
-      setAbrindo(false)
-    }
-  }
 
   const fim = diaDoFim(s.testeAte)
   const falhou = s.situacao === 'pagamento_falhou'
@@ -133,13 +105,13 @@ export function BarraTeste() {
       {falhou ? (
         <Link to="/painel/assinatura" className={botao}>
           <CreditCard size={14} className="hidden cel:block" />
-          Atualizar<span className="hidden cel:inline"> cartão</span>
+          Pagar<span className="hidden cel:inline"> fatura</span>
         </Link>
       ) : (
-        <button onClick={assinar} disabled={abrindo} className={botao}>
+        <Link to="/painel/assinatura" className={botao}>
           <CreditCard size={14} className="hidden cel:block" />
-          {abrindo ? 'Abrindo…' : 'Assinar'}
-        </button>
+          Assinar
+        </Link>
       )}
     </div>
   )

@@ -7,23 +7,11 @@ import {
   fimDoTesteDaConta,
   itensDaAssinatura,
   situacaoDoPainel,
-  statusDoStripe,
   totalMensalCentavos,
   urlSegura,
   FIM_DO_TESTE,
+  situacaoPeloEventoAsaas, eventoAsaasEm, baseUrlAsaas, tokenConfere, cpfCnpjValido, primeiroVencimento,
 } from './assinatura'
-
-test('status do Stripe vira o nosso; o que não conhecemos NÃO libera nada', () => {
-  assert.equal(statusDoStripe('active'), 'ativa')
-  assert.equal(statusDoStripe('trialing'), 'ativa')
-  assert.equal(statusDoStripe('past_due'), 'pagamento_falhou')
-  assert.equal(statusDoStripe('unpaid'), 'pagamento_falhou')
-  assert.equal(statusDoStripe('canceled'), 'cancelada')
-  assert.equal(statusDoStripe('incomplete_expired'), 'cancelada')
-  assert.equal(statusDoStripe('incomplete'), 'pendente')
-  assert.equal(statusDoStripe('complete'), 'pendente') // status da SESSÃO de checkout, não da assinatura
-  assert.equal(statusDoStripe(undefined), 'pendente')
-})
 
 test('URLs de retorno: só o nosso site; qualquer outra coisa cai no padrão', () => {
   const padrao = 'https://tanocaixa.web.app/painel/assinatura'
@@ -83,4 +71,57 @@ test('primeira loja R$ 149, cada loja extra R$ 79', () => {
   assert.deepEqual(itensDaAssinatura(0), { principal: 1, extras: 0 })
   assert.equal(totalMensalCentavos(1), 14900)
   assert.equal(totalMensalCentavos(3), 14900 + 2 * 7900)
+})
+
+test('Asaas: pagamento libera, atraso/estorno avisa, remoção cancela, o resto não muda nada', () => {
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_CONFIRMED'), 'ativa')
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_RECEIVED'), 'ativa')
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_OVERDUE'), 'pagamento_falhou')
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_CREDIT_CARD_CAPTURE_REFUSED'), 'pagamento_falhou')
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_REFUNDED'), 'pagamento_falhou')
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_CHARGEBACK_REQUESTED'), 'pagamento_falhou')
+  assert.equal(situacaoPeloEventoAsaas('SUBSCRIPTION_DELETED'), 'cancelada')
+  assert.equal(situacaoPeloEventoAsaas('SUBSCRIPTION_INACTIVATED'), 'cancelada')
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_CREATED'), null)
+  assert.equal(situacaoPeloEventoAsaas('PAYMENT_CHECKOUT_VIEWED'), null)
+  assert.equal(situacaoPeloEventoAsaas('EVENTO_NOVO_QUE_NAO_CONHECEMOS'), null)
+  assert.equal(situacaoPeloEventoAsaas(undefined), null)
+})
+
+test('Asaas: data do evento é horário de Brasília; inválida vira "agora"', () => {
+  assert.equal(eventoAsaasEm('2024-06-12 16:45:03'), Date.parse('2024-06-12T19:45:03.000Z'))
+  assert.equal(eventoAsaasEm('lixo', 123), 123)
+  assert.equal(eventoAsaasEm(undefined, 456), 456)
+  assert.ok(eventoAsaasEm('2024-06-12 16:45:04') > eventoAsaasEm('2024-06-12 16:45:03'))
+})
+
+test('Asaas: chave de sandbox usa o sandbox; o resto vai para produção', () => {
+  assert.equal(baseUrlAsaas('$aact_hmlg_abc'), 'https://api-sandbox.asaas.com/v3')
+  assert.equal(baseUrlAsaas('  $aact_hmlg_abc\n'), 'https://api-sandbox.asaas.com/v3')
+  assert.equal(baseUrlAsaas('$aact_prod_abc'), 'https://api.asaas.com/v3')
+})
+
+test('Asaas: token do webhook só confere se for idêntico', () => {
+  assert.equal(tokenConfere('abc123', 'abc123'), true)
+  assert.equal(tokenConfere('abc124', 'abc123'), false)
+  assert.equal(tokenConfere('abc12', 'abc123'), false)
+  assert.equal(tokenConfere(undefined, 'abc123'), false)
+  assert.equal(tokenConfere('', ''), false)
+})
+
+test('CPF/CNPJ: confere dígitos verificadores, aceita pontuação, rejeita repetidos', () => {
+  assert.equal(cpfCnpjValido('529.982.247-25'), true)
+  assert.equal(cpfCnpjValido('52998224725'), true)
+  assert.equal(cpfCnpjValido('52998224726'), false)
+  assert.equal(cpfCnpjValido('111.111.111-11'), false)
+  assert.equal(cpfCnpjValido('11.222.333/0001-81'), true)
+  assert.equal(cpfCnpjValido('11.222.333/0001-82'), false)
+  assert.equal(cpfCnpjValido('123'), false)
+  assert.equal(cpfCnpjValido(undefined), false)
+})
+
+test('1º vencimento: fim do teste se ainda não passou; hoje (Brasília) se já passou', () => {
+  assert.equal(primeiroVencimento(FIM_DO_TESTE, new Date('2026-11-01T12:00:00Z')), '2026-11-25') // 02:59Z do dia 26 = 23:59 do dia 25 em Brasília
+  assert.equal(primeiroVencimento(FIM_DO_TESTE, new Date('2026-12-15T12:00:00Z')), '2026-12-15')
+  assert.equal(primeiroVencimento(FIM_DO_TESTE, new Date('2026-12-16T01:00:00Z')), '2026-12-15') // ainda é dia 15 à noite em Brasília
 })

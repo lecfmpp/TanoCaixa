@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { httpsCallable } from 'firebase/functions'
 import { useAuth } from '@/auth/AuthContext'
 import { functions } from '@/lib/firebase'
 import { SectionHeader } from '@/components/layout/SectionHeader'
 import { Cartao } from '@/components/ui/Cartao'
+import { Campo } from '@/components/ui/Campo'
 import { Button } from '@/components/ui/Button'
 import { SeloEmBreve } from '@/components/ui/SeloEmBreve'
 import { usePlano, useRede, useTenant } from '@/data/hooks'
@@ -21,52 +23,76 @@ const INCLUI = [
 ]
 const EM_BREVE = ['PDV (frente de caixa e KDS)', 'CMV por ficha técnica']
 
-/** Assinatura: plano único. 14 dias de teste pra 1 loja; depois R$ 149 + R$ 79 por loja extra, por mês. */
+/**
+ * Assinatura: plano único. 14 dias de teste pra 1 loja; depois R$ 149 + R$ 79 por
+ * loja extra, por mês, cobrado pelo Asaas (Pix, boleto ou cartão).
+ */
 export function Plano() {
   const { sessao } = useAuth()
+  // A loja aberta agora (quem tem várias troca no seletor), não a do login.
   const t = useTenant()
   const { adicionarToast } = useUI()
+  const qc = useQueryClient()
   const { acesso, pago, diasDeTeste, assinatura, carregando } = usePlano()
   const rede = useRede().data
-  const [abrindo, setAbrindo] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [nomePagador, setNomePagador] = useState('')
+  const [cpfCnpj, setCpfCnpj] = useState('')
 
   // Quem já tem rede paga as lojas que já existem: a principal + as extras. O servidor confere.
   const lojas = pago ? Math.max(1, assinatura?.lojas ?? 1) : Math.max(1, rede?.lojas.length ?? 1)
   const extras = lojas - 1
   const total = PRECO_LOJA + extras * PRECO_LOJA_EXTRA
+  const falhou = assinatura?.status === 'pagamento_falhou'
 
   const situacao = carregando
     ? 'Carregando…'
     : pago
-      ? 'Você está no Pro'
+      ? falhou
+        ? 'Há uma fatura em aberto'
+        : 'Sua assinatura está ativa'
       : acesso === 'teste'
         ? diasDeTeste === null
           ? `Teste grátis de ${DIAS_TESTE} dias`
           : `Teste grátis: ${diasDeTeste === 0 ? 'acaba hoje' : `faltam ${diasDeTeste} ${diasDeTeste === 1 ? 'dia' : 'dias'}`}`
         : 'Seu teste acabou'
 
-  async function irPara(funcao: 'criarCheckoutAssinatura' | 'portalAssinatura') {
-    if (!sessao) return
-    setAbrindo(true)
+  /** Roda uma função da assinatura; se ela devolver `url`, abre a página. Erro vira aviso. */
+  async function chamar(nome: string, dados: Record<string, unknown>, titulo: string): Promise<boolean> {
+    setOcupado(true)
     try {
-      const chamar = httpsCallable(functions, funcao)
-      const res = await chamar(
-        funcao === 'criarCheckoutAssinatura'
-          ? {
-              restauranteId: t,
-              email: sessao.usuario.email,
-              sucessoUrl: `${window.location.origin}/painel/assinatura?assinatura=ok`,
-              cancelUrl: `${window.location.origin}/painel/assinatura`,
-            }
-          : { restauranteId: t, returnUrl: `${window.location.origin}/painel/assinatura` },
-      )
-      const { url } = res.data as { url?: string }
-      if (!url) throw new Error('Stripe sem URL')
-      window.location.href = url
+      const res = await httpsCallable(functions, nome)({ restauranteId: t, ...dados })
+      const { url } = (res.data ?? {}) as { url?: string }
+      if (url) window.location.href = url // segue "ocupado" até a página trocar
+      return true
     } catch (e) {
-      console.error(`Erro em ${funcao}:`, e)
-      adicionarToast({ tipo: 'erro', titulo: 'Não abriu o pagamento', texto: (e instanceof Error && e.message) || 'Tente de novo em instantes.' })
-      setAbrindo(false)
+      console.error(`Erro em ${nome}:`, e)
+      adicionarToast({ tipo: 'erro', titulo, texto: (e as { message?: string }).message || 'Tente de novo em instantes.' })
+      setOcupado(false)
+      return false
+    }
+  }
+
+  function contratar() {
+    if (!sessao) return
+    void chamar(
+      'criarCheckoutAsaas',
+      { nome: nomePagador, cpfCnpj, email: sessao.usuario.email, sucessoUrl: `${window.location.origin}/painel?assinatura=ok` },
+      'Não abriu o pagamento',
+    )
+  }
+
+  function verFatura() {
+    void chamar('faturaAsaas', {}, 'Não abriu a fatura')
+  }
+
+  async function cancelar() {
+    if (!window.confirm('Cancelar a assinatura? O acesso continua até o fim do que já foi pago, e você pode assinar de novo quando quiser.')) return
+    if (await chamar('cancelarAssinaturaAsaas', {}, 'Não cancelou')) {
+      adicionarToast({ tipo: 'sucesso', titulo: 'Assinatura cancelada', texto: 'O status do painel atualiza em instantes.' })
+      void qc.invalidateQueries({ queryKey: [t, 'situacao-assinatura'] })
+      void qc.invalidateQueries({ queryKey: [t, 'assinatura'] })
+      setOcupado(false)
     }
   }
 
@@ -108,16 +134,32 @@ export function Plano() {
         </div>
 
         {pago ? (
-          <Button variante="secundario" bloco className="mt-5 py-3" onClick={() => irPara('portalAssinatura')} disabled={abrindo}>
-            {abrindo ? 'Abrindo o portal…' : 'Gerenciar assinatura'}
-          </Button>
+          <div className="mt-5 flex flex-col gap-3">
+            {falhou && <p className="text-sm text-tinta-3">Pague a fatura (Pix, boleto ou cartão) pra continuar usando o Tá no Caixa.</p>}
+            <Button variante="lancar" bloco className="py-3" onClick={verFatura} disabled={ocupado}>
+              {ocupado ? 'Abrindo…' : falhou ? 'Pagar fatura' : 'Ver fatura'}
+            </Button>
+            <Button variante="secundario" bloco onClick={cancelar} disabled={ocupado}>Cancelar assinatura</Button>
+          </div>
         ) : (
-          <Button variante="lancar" bloco className="mt-5 py-3" onClick={() => irPara('criarCheckoutAssinatura')} disabled={abrindo || carregando}>
-            {abrindo ? 'Abrindo o pagamento…' : 'Assinar o Pro'}
-          </Button>
+          <>
+            <div className="mt-4 flex flex-col gap-3">
+              <Campo rotulo="Nome de quem paga" value={nomePagador} onChange={(e) => setNomePagador(e.target.value)} autoComplete="name" />
+              <Campo rotulo="CPF ou CNPJ" value={cpfCnpj} onChange={(e) => setCpfCnpj(e.target.value)} inputMode="numeric" />
+            </div>
+            <Button
+              variante="lancar"
+              bloco
+              className="mt-5 py-3"
+              onClick={contratar}
+              disabled={ocupado || carregando || nomePagador.trim().length < 3 || cpfCnpj.replace(/\D/g, '').length < 11}
+            >
+              {ocupado ? 'Abrindo o pagamento…' : 'Assinar agora'}
+            </Button>
+          </>
         )}
         <p className="mt-3 text-center text-xs text-tinta-4">
-          Pagamento seguro pelo Stripe. Cancela quando quiser, sem multa. Troca de cartão e faturas no portal da assinatura.
+          Pagamento seguro pelo Asaas, com Pix, boleto ou cartão. Cancela quando quiser, sem multa. Faturas e comprovantes no botão "Ver fatura".
         </p>
       </Cartao>
     </div>

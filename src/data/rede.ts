@@ -80,8 +80,8 @@ export async function criarRede(p: {
 
 /**
  * Abre uma loja nova dentro da rede, como loja extra do Pro (+ R$ 79/mês).
- * Quem cria é a Cloud Function `abrirLojaExtra`: ela cobra no Stripe primeiro
- * (sem pagamento, nada de loja), cria o tenant com o dono da rede em
+ * Quem cria é a Cloud Function `abrirLojaExtra`: ela soma + R$ 79 na assinatura do Asaas primeiro
+ * (sem o Pro pago, nada de loja), cria o tenant com o dono da rede em
  * memberUids e registra na lista da rede. Aqui só completamos a configuração.
  */
 export async function abrirLoja(p: {

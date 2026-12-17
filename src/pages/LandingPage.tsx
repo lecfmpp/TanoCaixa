@@ -470,7 +470,7 @@ function Preco() {
           </div>
           <p className="mt-2 text-xs text-creme/70">Preço de lançamento. Quem assina agora trava esse valor.</p>
           <Link to="/criar" className="mt-auto rounded-botao bg-sol px-4 py-3 text-center text-sm font-bold text-noite transition hover:brightness-95" style={{ marginTop: 28 }}>Testar 14 dias de graça</Link>
-          <p className="mt-3 text-center text-xs text-creme/70">Pagamento seguro pelo Stripe, depois do teste.</p>
+          <p className="mt-3 text-center text-xs text-creme/70">Pague com Pix, boleto ou cartão (pelo Asaas), só depois do teste.</p>
         </div>
       </div>
     </section>
@@ -483,7 +483,7 @@ function FAQ() {
     ['Precisa conectar o iFood?', 'Não. Você tira foto das notas e digita o fechamento do dia, apps incluídos. A integração automática com iFood e Uber Eats está chegando.'],
     ['Minha equipe vê meu lucro?', 'Só quem você deixar. O gerente vê o CMV e o estoque, mas não vê o lucro, a folha nem o faturamento total.'],
     ['Meus dados ficam seguros?', 'Ficam criptografados e são seus. Cancela quando quiser e leva tudo junto. Seguimos a LGPD.'],
-    ['Quanto custa e como é cobrado?', `R$ ${PRECO_LOJA} por mês a primeira loja (de R$ ${PRECO_LOJA_CHEIO}, com R$ ${DESCONTO_LOJA} de desconto por enquanto) e + R$ ${PRECO_LOJA_EXTRA} por loja extra da rede. Duas lojas, R$ ${PRECO_LOJA + PRECO_LOJA_EXTRA}. O teste de 14 dias vale pra uma loja, e a cobrança é pelo Stripe.`],
+    ['Quanto custa e como é cobrado?', `R$ ${PRECO_LOJA} por mês a primeira loja (de R$ ${PRECO_LOJA_CHEIO}, com R$ ${DESCONTO_LOJA} de desconto por enquanto) e + R$ ${PRECO_LOJA_EXTRA} por loja extra da rede. Duas lojas, R$ ${PRECO_LOJA + PRECO_LOJA_EXTRA}. O teste de 14 dias vale pra uma loja, e a cobrança é pelo Asaas, com Pix, boleto ou cartão, só depois do teste.`],
     ['E o PDV e o CMV por ficha técnica?', 'Estão em construção e entram como “em breve”, fora do plano de R$ 149. O que está nas telas acima já funciona hoje.'],
     ['Quanto tempo leva pra configurar?', '40 segundos pro cadastro. O resto você resolve com uma foto ou importando a sua planilha.'],
   ]
