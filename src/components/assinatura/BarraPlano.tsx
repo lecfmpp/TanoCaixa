@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
-import { abrirPortal, progressoDoTeste, useAssinatura } from '@/data/assinatura'
+import { abrirFatura, progressoDoTeste, useAssinatura } from '@/data/assinatura'
 import { useUI } from '@/ui/UIProvider'
 
 /**
@@ -20,22 +20,22 @@ export function BarraPlano() {
     return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-telha-alerta/30 bg-[#F8E1DA] px-5 py-2.5 tab:px-7">
         <span className="min-w-0 flex-1 text-sm text-tinta">
-          <strong className="font-bold">O pagamento da assinatura não passou.</strong> Atualize o cartão pra não perder o acesso.
+          <strong className="font-bold">Há uma fatura da assinatura em aberto.</strong> Pague (Pix, boleto ou cartão) pra não perder o acesso.
         </span>
         <button
           disabled={abrindo}
           onClick={async () => {
             setAbrindo(true)
             try {
-              await abrirPortal(sessao!.tenantId)
+              await abrirFatura(sessao!.tenantId)
             } catch {
-              adicionarToast({ tipo: 'erro', titulo: 'Não abriu o portal', texto: 'Tente de novo em instantes.' })
+              adicionarToast({ tipo: 'erro', titulo: 'Não abriu a fatura', texto: 'Tente de novo em instantes.' })
               setAbrindo(false)
             }
           }}
           className="shrink-0 rounded-botao bg-telha-alerta px-3.5 py-1.5 text-sm font-bold text-creme hover:brightness-95"
         >
-          {abrindo ? 'Abrindo…' : 'Atualizar pagamento'}
+          {abrindo ? 'Abrindo…' : 'Pagar fatura'}
         </button>
       </div>
     )

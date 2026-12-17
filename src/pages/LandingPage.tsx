@@ -474,7 +474,7 @@ function Preco() {
           </div>
           <p className="mt-2 text-xs text-creme/70">Preço de lançamento. Quem assina agora trava esse valor.</p>
           <Link to="/criar" className="mt-auto rounded-botao bg-sol px-4 py-3 text-center text-sm font-bold text-noite transition hover:brightness-95" style={{ marginTop: 28 }}>Testar 14 dias de graça</Link>
-          <p className="mt-3 text-center text-xs text-creme/70">Pagamento seguro pelo Stripe, depois do teste.</p>
+          <p className="mt-3 text-center text-xs text-creme/70">Pague com Pix, boleto ou cartão (pelo Asaas), só depois do teste.</p>
         </div>
       </div>
     </section>
@@ -487,7 +487,7 @@ function FAQ() {
     ['Precisa conectar o iFood?', 'Não. Você tira foto das notas e digita o fechamento do dia, apps incluídos. A integração automática com iFood e Uber Eats está chegando.'],
     ['Minha equipe vê meu lucro?', 'Só quem você deixar. O gerente vê o CMV e o estoque, mas não vê o lucro, a folha nem o faturamento total.'],
     ['Meus dados ficam seguros?', 'Ficam criptografados e são seus. Cancela quando quiser e leva tudo junto. Seguimos a LGPD.'],
-    ['Quanto custa e como é cobrado?', 'O Pro custa R$ 149 por mês com 1 loja (de R$ 249, com R$ 100 de desconto por enquanto). Tem mais lojas? A Expansão, opcional, soma R$ 79 por loja a mais: duas lojas, R$ 228. A cobrança é pelo Stripe, só depois dos 14 dias de teste.'],
+    ['Quanto custa e como é cobrado?', 'O Pro custa R$ 149 por mês com 1 loja (de R$ 249, com R$ 100 de desconto por enquanto). Tem mais lojas? A Expansão, opcional, soma R$ 79 por loja a mais: duas lojas, R$ 228. A cobrança é pelo Asaas, com Pix, boleto ou cartão, só depois dos 14 dias de teste.'],
     ['E o PDV e o CMV por ficha técnica?', 'Estão em construção e entram como “em breve”, fora do Pro. O que está nas telas acima já funciona hoje.'],
     ['Quanto tempo leva pra configurar?', '40 segundos pro cadastro. O resto você resolve com uma foto ou importando a sua planilha.'],
   ]

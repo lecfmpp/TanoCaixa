@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------ *
  * Assinatura e teste grátis, do jeito que o painel enxerga.
  *
- * Quem decide é o servidor (`statusAssinatura`, em functions/src/stripe.ts):
+ * Quem decide é o servidor (`statusAssinatura`, em functions/src/asaas.ts):
  * o fim do teste mora em `assinaturas/*`, que o app não grava. Se a consulta
  * falhar (sem rede, Functions fora do ar), o painel segue liberado — nunca
  * trava quem pagou por um erro nosso.
@@ -48,7 +48,7 @@ export function useAssinatura() {
     },
     enabled: !!rid,
     staleTime: 5 * 60 * 1000,
-    // Voltando do checkout (?assinatura=ok), o webhook do Stripe leva uns
+    // Voltando do checkout (?assinatura=ok), o webhook do Asaas leva uns
     // segundos: consulta de novo até a assinatura aparecer como ativa.
     refetchInterval: (q) =>
       window.location.search.includes('assinatura=ok') && q.state.data?.acesso !== 'ativa' ? 4000 : false,
@@ -73,10 +73,10 @@ export async function convidarGestor(restauranteId: string, email: string) {
 
 export const emailValido = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())
 
-const portalFn = httpsCallable<{ restauranteId: string; returnUrl: string }, { url: string }>(functions, 'portalAssinatura')
+const faturaFn = httpsCallable<{ restauranteId: string }, { url: string }>(functions, 'faturaAsaas')
 
-/** Portal do Stripe (trocar cartão, faturas, cancelar). */
-export async function abrirPortal(restauranteId: string) {
-  const { url } = (await portalFn({ restauranteId, returnUrl: `${window.location.origin}/painel/assinatura` })).data
+/** Fatura atual no Asaas (pagar por Pix, boleto ou cartão; ver comprovante). */
+export async function abrirFatura(restauranteId: string) {
+  const { url } = (await faturaFn({ restauranteId })).data
   window.location.href = url
 }
