@@ -11,11 +11,12 @@
  *
  * Estado (coleção só do servidor): `status`, `asaasCustomerId`,
  * `asaasSubscriptionId`, `asaasEventoEm`, `lojas`, `testeAte`. O painel lê por
- * `statusAssinatura` (teste, dias restantes, bloqueio); `situacaoDaAssinatura`
+ * `statusAssinatura` (teste, dias restantes, vencido); `situacaoDaAssinatura`
  * fica pra quem ainda está com o site antigo aberto.
  *
- * Teste grátis: DIAS_TESTE a partir do 1º `statusAssinatura`, nunca antes de
- * FIM_DO_TESTE (igual pra todas as contas).
+ * Teste grátis: DIAS_TESTE a partir da criação da loja (gatilho comecarTeste)
+ * ou do 1º `statusAssinatura`, nunca antes de FIM_DO_TESTE. Teste vencido não
+ * trava o painel: só aparece o aviso pra assinar.
  *
  * Fluxo: criarCheckoutAsaas cria o cliente + a assinatura (billingType
  * UNDEFINED: quem paga escolhe Pix, boleto ou cartão na fatura do Asaas) e
@@ -90,7 +91,7 @@ async function contaDoPedido(uid: string | undefined, rid: string | undefined): 
 
 /**
  * Situação da conta pro painel: teste (com dias restantes), ativa, pagamento
- * que falhou ou bloqueada. Qualquer membro da loja consulta; o 1º acesso abre
+ * que falhou ou vencido. Qualquer membro da loja consulta; o 1º acesso abre
  * o teste grátis. `responsavel` diz se quem pergunta pode assinar (dono/gestão
  * da conta que paga) — os outros só veem o aviso.
  */
@@ -126,7 +127,7 @@ export const statusAssinatura = onCall(async (req) => {
   return {
     acesso,
     diasRestantes,
-    testeIniciadoEm: (dados.testeIniciadoEm as string) ?? null,
+    testeIniciadoEm: ((dados.testeIniciadoEm ?? dados.testeDesde) as string | undefined) ?? null,
     testeAte,
     lojas: conta.lojas,
     lojasAssinadas: (dados.status === 'ativa' ? (dados.lojas as number | undefined) : undefined) ?? null,
@@ -159,7 +160,9 @@ export const situacaoDaAssinatura = onCall(async (req) => {
   const dados = assin.data() ?? {}
   const testeAte = fimDoTesteDaConta(dados.testeAte as string | undefined)
   const { situacao, diasRestantes } = situacaoDoPainel(dados.status as string | undefined, testeAte, new Date())
-  return { situacao, diasRestantes, testeAte, ehDono: normalizarPapel(membro.data()?.papel as string | undefined) === 'dono' }
+  // Começo do teste (gatilho comecarTeste ou migração): a barra usa pra desenhar o progresso.
+  const testeDesde = (dados.testeDesde as string | undefined) ?? null
+  return { situacao, diasRestantes, testeAte, testeDesde, ehDono: normalizarPapel(membro.data()?.papel as string | undefined) === 'dono' }
 })
 
 class AsaasErro extends Error {

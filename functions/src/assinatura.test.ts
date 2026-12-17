@@ -37,9 +37,9 @@ test('teste grátis: conta os dias que faltam e bloqueia quando acaba', () => {
   assert.equal(ate, '2026-10-15T12:00:00.000Z')
   assert.deepEqual(acessoDaConta(undefined, ate, inicio), { acesso: 'teste', diasRestantes: 14 })
   assert.deepEqual(acessoDaConta(null, ate, new Date('2026-10-15T11:00:00Z')), { acesso: 'teste', diasRestantes: 1 })
-  assert.deepEqual(acessoDaConta('pendente', ate, new Date('2026-10-15T12:00:00Z')), { acesso: 'bloqueada', diasRestantes: 0 })
-  assert.deepEqual(acessoDaConta('cancelada', ate, new Date('2026-11-01T00:00:00Z')), { acesso: 'bloqueada', diasRestantes: 0 })
-  assert.deepEqual(acessoDaConta(undefined, undefined, inicio), { acesso: 'bloqueada', diasRestantes: 0 })
+  assert.deepEqual(acessoDaConta('pendente', ate, new Date('2026-10-15T12:00:00Z')), { acesso: 'vencido', diasRestantes: 0 })
+  assert.deepEqual(acessoDaConta('cancelada', ate, new Date('2026-11-01T00:00:00Z')), { acesso: 'vencido', diasRestantes: 0 })
+  assert.deepEqual(acessoDaConta(undefined, undefined, inicio), { acesso: 'vencido', diasRestantes: 0 })
 })
 
 test('assinatura ativa libera mesmo depois do teste; pagamento falho segue liberado com aviso', () => {

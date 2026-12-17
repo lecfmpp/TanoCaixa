@@ -6,7 +6,8 @@ import { useUI } from '@/ui/UIProvider'
 
 /**
  * Faixa no topo do painel: plano grátis com os dias que faltam e o botão de
- * assinar; ou o aviso de pagamento que falhou. Só pra quem pode assinar — o
+ * assinar; o aviso de teste acabado (não trava nada, só pede pra assinar); ou
+ * o aviso de pagamento que falhou. Só pra quem pode assinar — o
  * gerente de loja não precisa ver a contagem.
  */
 export function BarraPlano() {
@@ -37,6 +38,22 @@ export function BarraPlano() {
         >
           {abrindo ? 'Abrindo…' : 'Pagar fatura'}
         </button>
+      </div>
+    )
+  }
+
+  if (s.acesso === 'vencido') {
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-telha-alerta/30 bg-[#F8E1DA] px-5 py-2.5 tab:px-7">
+        <span className="min-w-0 flex-1 text-sm text-tinta">
+          <strong className="font-bold">Seu teste grátis acabou.</strong> Assine o Pro pra seguir com o Tá no Caixa.
+        </span>
+        <Link
+          to="/painel/assinatura"
+          className="shrink-0 rounded-botao bg-telhado px-3.5 py-1.5 text-sm font-bold text-creme shadow-telhado hover:brightness-95"
+        >
+          Assine para continuar usando
+        </Link>
       </div>
     )
   }

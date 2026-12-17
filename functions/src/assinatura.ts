@@ -4,7 +4,7 @@
 import { timingSafeEqual } from 'node:crypto'
 
 /** Situação guardada em `assinaturas/{restauranteId}`. */
-export type Situacao = 'ativa' | 'pagamento_falhou' | 'pendente' | 'cancelada'
+export type Situacao = 'ativa' | 'pagamento_falhou' | 'pendente' | 'cancelada' | 'teste'
 
 const ORIGENS_PERMITIDAS = ['https://tanocaixa.com', 'https://www.tanocaixa.com', 'https://tanocaixa.web.app']
 
@@ -35,20 +35,21 @@ export function fimDoTeste(inicio: Date): string {
   return new Date(inicio.getTime() + DIAS_TESTE * DIA_MS).toISOString()
 }
 
-export type Acesso = 'ativa' | 'pagamento_falhou' | 'teste' | 'bloqueada'
+export type Acesso = 'ativa' | 'pagamento_falhou' | 'teste' | 'vencido'
 
 /**
  * O que a conta pode fazer agora. Assinatura ativa libera; pagamento que falhou
  * segue liberado (o Asaas ainda tenta cobrar) mas com aviso; sem assinatura,
- * vale o teste até `testeAte` e depois bloqueia.
+ * vale o teste até `testeAte`; depois dele a conta fica 'vencido' — o painel
+ * segue funcionando e só avisa pra assinar (não trava).
  */
 export function acessoDaConta(situacao: Situacao | undefined | null, testeAte: string | undefined, agora: Date): { acesso: Acesso; diasRestantes: number } {
   if (situacao === 'ativa') return { acesso: 'ativa', diasRestantes: 0 }
   if (situacao === 'pagamento_falhou') return { acesso: 'pagamento_falhou', diasRestantes: 0 }
   const fim = testeAte ? Date.parse(testeAte) : NaN
-  if (!Number.isFinite(fim)) return { acesso: 'bloqueada', diasRestantes: 0 }
+  if (!Number.isFinite(fim)) return { acesso: 'vencido', diasRestantes: 0 }
   const resta = fim - agora.getTime()
-  if (resta <= 0) return { acesso: 'bloqueada', diasRestantes: 0 }
+  if (resta <= 0) return { acesso: 'vencido', diasRestantes: 0 }
   return { acesso: 'teste', diasRestantes: Math.ceil(resta / DIA_MS) }
 }
 

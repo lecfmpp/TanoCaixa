@@ -21,7 +21,7 @@ const INCLUI = [
   'Dashboard, metas e caminho até o equilíbrio',
   'DRE, despesas, estoque e produtos',
   'Rede e franquias, com a visão de cada loja',
-  'Recado semanal por e-mail',
+  'Lembretes no WhatsApp e recado semanal por e-mail',
 ]
 const EM_BREVE = ['PDV (frente de caixa e KDS)', 'CMV por ficha técnica']
 
@@ -100,7 +100,7 @@ export function Plano() {
                   ? 'Há uma fatura em aberto — pague pra continuar usando'
                   : status.acesso === 'teste'
                     ? `Plano grátis · ${status.diasRestantes === 1 ? 'falta 1 dia' : `faltam ${status.diasRestantes} dias`} de ${DIAS_TESTE}`
-                    : 'Teste grátis encerrado — assine pra voltar a usar'}
+                    : 'Teste grátis encerrado — assine o Pro pra seguir'}
             </p>
             {status.acesso === 'ativa' && status.lojasAssinadas !== null && status.lojas > status.lojasAssinadas && (
               <p className="mt-1 text-xs text-tinta-4">Loja nova cadastrada: a Expansão passa pra {status.lojas - 1} {status.lojas - 1 === 1 ? 'loja' : 'lojas'} na próxima fatura.</p>

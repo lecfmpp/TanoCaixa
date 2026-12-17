@@ -2,9 +2,9 @@
  * Assinatura e teste grátis, do jeito que o painel enxerga.
  *
  * Quem decide é o servidor (`statusAssinatura`, em functions/src/asaas.ts):
- * o fim do teste mora em `assinaturas/*`, que o app não grava. Se a consulta
- * falhar (sem rede, Functions fora do ar), o painel segue liberado — nunca
- * trava quem pagou por um erro nosso.
+ * o fim do teste mora em `assinaturas/*`, que o app não grava. Teste vencido
+ * não trava o painel: a barra do topo só avisa pra assinar. Se a consulta
+ * falhar (sem rede, Functions fora do ar), a barra simplesmente não aparece.
  * ------------------------------------------------------------------ */
 
 import { useQuery } from '@tanstack/react-query'
@@ -15,7 +15,7 @@ import { useAuth } from '@/auth/AuthContext'
 /** Espelho de DIAS_TESTE em functions/src/assinatura.ts. */
 export const DIAS_TESTE = 14
 
-export type Acesso = 'ativa' | 'pagamento_falhou' | 'teste' | 'bloqueada'
+export type Acesso = 'ativa' | 'pagamento_falhou' | 'teste' | 'vencido'
 
 export interface StatusAssinatura {
   acesso: Acesso
