@@ -77,16 +77,27 @@ esperar a madrugada: Cloud Scheduler → `firebase-schedule-repetirDespesasRecor
 
 ## Asaas (assinaturas)
 
-`functions/src/asaas.ts` expõe `criarCheckoutAsaas`, `faturaAsaas`, `cancelarAssinaturaAsaas` e
-`asaasWebhook` e `situacaoDaAssinatura` (lê o status pro painel). Estado em `assinaturas/{restauranteId}`
-(coleção só do servidor: `status`, `asaasCustomerId`, `asaasSubscriptionId`, `asaasEventoEm`).
-Preço: R$ 149 por loja/mês (`PRECO_LOJA_REAIS` em `asaas.ts` e `src/data/preco.ts`).
+`functions/src/asaas.ts` expõe `criarCheckoutAsaas`, `faturaAsaas`, `cancelarAssinaturaAsaas`,
+`abrirLojaExtra`, `asaasWebhook` e `situacaoDaAssinatura` (lê o status pro painel);
+`src/testeTrigger.ts` expõe `comecarTeste`. Estado em `assinaturas/{restauranteId}`
+(coleção só do servidor: `status`, `testeDesde`, `testeAte`, `lojas`, `pagadorId`,
+`asaasCustomerId`, `asaasSubscriptionId`, `asaasEventoEm`).
+
+**Plano único** (`src/assinatura.ts`, espelhado em `src/data/planos.ts` e `src/data/preco.ts` do app):
+- **Teste**: 14 dias com tudo liberado pra 1 loja, sem cartão. Começa sozinho quando o
+  restaurante nasce (`comecarTeste`). Vencido **não trava nada**: o app só mostra o aviso pra assinar.
+- **Pro**: R$ 149/mês a primeira loja + R$ 79/mês por loja extra da rede. O checkout conta as
+  lojas da rede no servidor; no 1º pagamento as outras lojas da rede ganham `pagadorId`.
+- **Loja extra** é a única coisa que exige o Pro pago: `abrirLojaExtra` sobe o valor da assinatura
+  no Asaas (`updatePendingPayments`) e só então cria a loja. O webhook copia o status pras extras.
+- **Migração** (14 dias a partir de agora pra quem já existe): `node scripts/migrar-teste-14-dias.cjs`
+  (só mostra) e `--aplicar` (grava).
 
 1. Segredos: `firebase functions:secrets:set ASAAS_API_KEY --project tanocaixa` (chave de
    **sandbox** `$aact_hmlg_…` aponta sozinha para o sandbox; chave de produção, para produção) e
    `ASAAS_WEBHOOK_TOKEN` (string aleatória de 32+ caracteres; ler com
    `firebase functions:secrets:access ASAAS_WEBHOOK_TOKEN --project tanocaixa`).
-2. `firebase deploy --only functions:criarCheckoutAsaas,functions:faturaAsaas,functions:cancelarAssinaturaAsaas,functions:asaasWebhook`
+2. `firebase deploy --only functions:criarCheckoutAsaas,functions:faturaAsaas,functions:cancelarAssinaturaAsaas,functions:asaasWebhook,functions:abrirLojaExtra,functions:comecarTeste`
 3. Asaas → Integrações → Webhooks: URL `https://us-central1-tanocaixa.cloudfunctions.net/asaasWebhook`
    (ou `/api/asaas-webhook` pelo Hosting), **Token de autenticação** = `ASAAS_WEBHOOK_TOKEN`,
    eventos de **cobranças** e de **assinaturas**. Sandbox e produção têm webhooks separados.

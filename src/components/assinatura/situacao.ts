@@ -11,6 +11,8 @@ export interface RespostaSituacao {
   situacao: Situacao
   diasRestantes: number
   testeAte: string
+  /** Começo do teste; sem ele, a barra conta com 14 dias. */
+  testeDesde?: string | null
   ehDono: boolean
   /** Dono ou gestão: abre o checkout direto. Os demais pedem pra quem paga. */
   podePagar?: boolean
