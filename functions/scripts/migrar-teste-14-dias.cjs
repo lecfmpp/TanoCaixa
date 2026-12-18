@@ -7,7 +7,7 @@
  *
  * Fica de fora:
  * - demonstração (`demo-*`, `rede-demo*`);
- * - quem tem assinatura ativa (Asaas), e as lojas extras dele (pagadorId);
+ * - quem tem assinatura ativa (Asaas);
  * - quem já está num teste que ainda não venceu (dá pra rodar de novo).
  * customerId/subscriptionId que já existem ficam no doc (merge).
  *

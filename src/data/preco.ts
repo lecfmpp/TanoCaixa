@@ -1,15 +1,18 @@
-/* Preço público do Tá no Caixa — usado pela landing e pela página de
- * assinatura. O que o Asaas cobra de fato vive em
- * functions/src/assinatura.ts (PRECO_LOJA_CENTAVOS e PRECO_LOJA_EXTRA_CENTAVOS):
+/* Preço público do Tá no Caixa — usado pela landing, pelo onboarding e pela
+ * página de assinatura. O que o Asaas cobra de fato vive em
+ * functions/src/assinatura.ts (PRECO_PRO_CENTAVOS e PRECO_EXPANSAO_CENTAVOS):
  * mudou aqui, mude lá. */
 
-/** Valor da primeira loja, por mês (sem PDV, que está em breve). */
+/** Pro — o único plano pago, com 1 loja (sem PDV e CMV, que estão em breve). */
 export const PRECO_LOJA = 149
-/** Cada loja a mais da rede, por mês. */
-export const PRECO_LOJA_EXTRA = 79
+/** Expansão (opcional): cada loja além da primeira, por mês. */
+export const PRECO_EXPANSAO = 79
 /** Preço "de" — âncora de valor. Não é cobrado. */
 export const PRECO_LOJA_CHEIO = 249
 /** Desconto promocional vigente ("por enquanto"). */
 export const DESCONTO_LOJA = PRECO_LOJA_CHEIO - PRECO_LOJA
-/** Dias de teste com tudo liberado (1 loja). Igual a DIAS_TESTE em functions/src/assinatura.ts. */
-export const DIAS_TESTE = 14
+
+/** Total por mês com N lojas: Pro + (N − 1) × Expansão. */
+export function totalMensal(lojas: number): number {
+  return PRECO_LOJA + Math.max(0, Math.floor(lojas) - 1) * PRECO_EXPANSAO
+}

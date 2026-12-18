@@ -280,7 +280,15 @@ export const ifoodWebhook = onRequest({ secrets: SEGREDOS }, async (req, res) =>
 })
 
 /* ------------------------- Asaas (assinaturas) --------------------------- */
-export { situacaoDaAssinatura, criarCheckoutAsaas, faturaAsaas, cancelarAssinaturaAsaas, asaasWebhook, abrirLojaExtra } from './asaas'
+export {
+  situacaoDaAssinatura,
+  statusAssinatura,
+  criarCheckoutAsaas,
+  faturaAsaas,
+  cancelarAssinaturaAsaas,
+  asaasWebhook,
+  lojasDaRedeNaAssinatura,
+} from './asaas'
 
 /* --------------- Teste de 14 dias (restaurante novo) ---------------- */
 export { comecarTeste } from './testeTrigger'
@@ -289,7 +297,7 @@ export { comecarTeste } from './testeTrigger'
 export { analisarFoto, perguntarEstoque } from './gemini'
 
 /* ----------------------------- Convites de equipe ------------------------ */
-export { criarConvite, verConvite, aceitarConvite } from './convites'
+export { criarConvite, verConvite, aceitarConvite, convidarGestor } from './convites'
 
 /* ---------------- Avisos no WhatsApp (Green-API) ------------------------- */
 export { avisoAtividade, resumoDoDia, lembretes } from './whatsapp'

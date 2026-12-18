@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  acessoDaAssinatura,
+  acessoDaConta,
   eventoEhMaisNovo,
   fimDoTeste,
   fimDoTesteDaConta,
@@ -31,6 +31,32 @@ test('evento antigo não sobrescreve o mais novo', () => {
   assert.equal(eventoEhMaisNovo(50, 100), false)
 })
 
+test('teste grátis: conta os dias que faltam e bloqueia quando acaba', () => {
+  const inicio = new Date('2026-10-01T12:00:00Z')
+  const ate = fimDoTeste(inicio)
+  assert.equal(ate, '2026-10-15T12:00:00.000Z')
+  assert.deepEqual(acessoDaConta(undefined, ate, inicio), { acesso: 'teste', diasRestantes: 14 })
+  assert.deepEqual(acessoDaConta(null, ate, new Date('2026-10-15T11:00:00Z')), { acesso: 'teste', diasRestantes: 1 })
+  assert.deepEqual(acessoDaConta('pendente', ate, new Date('2026-10-15T12:00:00Z')), { acesso: 'vencido', diasRestantes: 0 })
+  assert.deepEqual(acessoDaConta('cancelada', ate, new Date('2026-11-01T00:00:00Z')), { acesso: 'vencido', diasRestantes: 0 })
+  assert.deepEqual(acessoDaConta(undefined, undefined, inicio), { acesso: 'vencido', diasRestantes: 0 })
+})
+
+test('assinatura ativa libera mesmo depois do teste; pagamento falho segue liberado com aviso', () => {
+  const depois = new Date('2027-01-01T00:00:00Z')
+  assert.equal(acessoDaConta('ativa', '2026-10-15T12:00:00.000Z', depois).acesso, 'ativa')
+  assert.equal(acessoDaConta('pagamento_falhou', '2026-10-15T12:00:00.000Z', depois).acesso, 'pagamento_falhou')
+})
+
+test('Pro cobre 1 loja; Expansão só entra a partir da segunda', () => {
+  assert.deepEqual(itensDaAssinatura(1), { pro: 1, expansao: 0 })
+  assert.deepEqual(itensDaAssinatura(3), { pro: 1, expansao: 2 })
+  assert.deepEqual(itensDaAssinatura(0), { pro: 1, expansao: 0 })
+  assert.deepEqual(itensDaAssinatura(999), { pro: 1, expansao: 49 })
+  assert.equal(totalMensalCentavos(1), 14900)
+  assert.equal(totalMensalCentavos(3), 14900 + 2 * 7900)
+})
+
 test('teste grátis vai até 25/11 (Brasília) pra todo mundo; teste mais longo fica', () => {
   assert.equal(fimDoTesteDaConta(undefined), FIM_DO_TESTE)
   assert.equal(fimDoTesteDaConta('2026-11-12T05:12:41.139Z'), FIM_DO_TESTE)
@@ -47,30 +73,6 @@ test('situação da barra: ativa some, pagamento falhou avisa, teste conta os di
   assert.deepEqual(situacaoDoPainel('teste', FIM_DO_TESTE, agora), { situacao: 'teste', diasRestantes: 20 })
   assert.deepEqual(situacaoDoPainel(undefined, FIM_DO_TESTE, agora), { situacao: 'teste', diasRestantes: 20 })
   assert.deepEqual(situacaoDoPainel('cancelada', FIM_DO_TESTE, new Date('2026-11-27T00:00:00.000Z')), { situacao: 'teste_acabou', diasRestantes: 0 })
-})
-
-test('pago, no teste ou vencido: o teste dura 14 dias', () => {
-  const hoje = new Date('2026-10-29T12:00:00Z')
-  const fim = fimDoTeste(hoje)
-  assert.equal(fim, '2026-11-12T12:00:00.000Z')
-  assert.equal(acessoDaAssinatura('ativa', undefined, hoje), 'pago')
-  assert.equal(acessoDaAssinatura('pagamento_falhou', fim, hoje), 'pago')
-  assert.equal(acessoDaAssinatura('teste', fim, hoje), 'teste')
-  // Ninguém perde o teste antes de 25/11 (piso), mesmo com 14 dias acabando antes
-  assert.equal(acessoDaAssinatura('teste', fim, new Date('2026-11-13T00:00:00Z')), 'teste')
-  assert.equal(acessoDaAssinatura('teste', fim, new Date('2026-11-27T00:00:00Z')), 'vencido')
-  const depois = new Date('2026-12-01T12:00:00Z')
-  assert.equal(acessoDaAssinatura('teste', fimDoTeste(depois), depois), 'teste')
-  assert.equal(acessoDaAssinatura('teste', fimDoTeste(depois), new Date('2026-12-16T00:00:00Z')), 'vencido')
-  assert.equal(acessoDaAssinatura('cancelada', undefined, new Date('2026-11-27T00:00:00Z')), 'vencido')
-})
-
-test('primeira loja R$ 149, cada loja extra R$ 79', () => {
-  assert.deepEqual(itensDaAssinatura(1), { principal: 1, extras: 0 })
-  assert.deepEqual(itensDaAssinatura(3), { principal: 1, extras: 2 })
-  assert.deepEqual(itensDaAssinatura(0), { principal: 1, extras: 0 })
-  assert.equal(totalMensalCentavos(1), 14900)
-  assert.equal(totalMensalCentavos(3), 14900 + 2 * 7900)
 })
 
 test('Asaas: pagamento libera, atraso/estorno avisa, remoção cancela, o resto não muda nada', () => {

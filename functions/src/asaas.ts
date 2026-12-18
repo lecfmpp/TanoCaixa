@@ -1,10 +1,22 @@
 /* ------------------------------------------------------------------ *
- * Asaas — assinatura mensal: R$ 149 a primeira loja + R$ 79 cada loja extra da
- * rede (ver assinatura.ts). Antes disso, 14 dias de teste pra 1 loja
- * (gatilho comecarTeste). Estado em `assinaturas/{restauranteId}` (coleção só
- * do servidor): `status`, `asaasCustomerId`, `asaasSubscriptionId`,
- * `asaasEventoEm`; loja extra tem `pagadorId` (a loja que paga) e herda o
- * status dela pelo webhook. Quem lê o status pro painel é `situacaoDaAssinatura`.
+ * Asaas — assinatura mensal. Um plano pago só, o Pro (R$ 149/mês, 1 loja), e
+ * a Expansão opcional (R$ 79/mês por loja além da primeira): o valor da
+ * assinatura é Pro + Expansão (`totalMensalCentavos`), com o nº de lojas tirado
+ * da rede no servidor, nunca do navegador.
+ *
+ * Conta de cobrança: a rede inteira paga numa assinatura só, guardada em
+ * `assinaturas/{uid do dono da rede}` (o tenant da 1ª loja dele). Loja sem
+ * rede paga em `assinaturas/{restauranteId}`. Rede ganhou/perdeu loja → o
+ * gatilho `lojasDaRedeNaAssinatura` acerta o valor no Asaas.
+ *
+ * Estado (coleção só do servidor): `status`, `asaasCustomerId`,
+ * `asaasSubscriptionId`, `asaasEventoEm`, `lojas`, `testeAte`. O painel lê por
+ * `statusAssinatura` (teste, dias restantes, vencido); `situacaoDaAssinatura`
+ * fica pra quem ainda está com o site antigo aberto.
+ *
+ * Teste grátis: DIAS_TESTE a partir da criação da loja (gatilho comecarTeste)
+ * ou do 1º `statusAssinatura`, nunca antes de FIM_DO_TESTE. Teste vencido não
+ * trava o painel: só aparece o aviso pra assinar.
  *
  * Fluxo: criarCheckoutAsaas cria o cliente + a assinatura (billingType
  * UNDEFINED: quem paga escolhe Pix, boleto ou cartão na fatura do Asaas) e
@@ -21,8 +33,9 @@
  * ------------------------------------------------------------------ */
 import { createHash } from 'node:crypto'
 import { onRequest, onCall, HttpsError } from 'firebase-functions/v2/https'
+import { onDocumentWritten } from 'firebase-functions/v2/firestore'
 import { defineSecret } from 'firebase-functions/params'
-import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { getFirestore } from 'firebase-admin/firestore'
 import { exigirDonoOuGestao } from './acesso'
 import { normalizarPapel } from './papel'
 import { emailDoEventoAsaas, montarEmailCobranca, type EmailCobranca } from './email/cobranca'
@@ -31,35 +44,110 @@ import { enviarUmaVez } from './email/enviarUmaVez'
 import { EMAIL_TESTE_PARA, modoAtual, RESEND_API_KEY } from './email/params'
 import { clienteResend } from './email/resend'
 import {
+  acessoDaConta,
   baseUrlAsaas,
   cpfCnpjValido,
   eventoAsaasEm,
-  estaPago,
   eventoEhMaisNovo,
+  fimDoTeste,
   fimDoTesteDaConta,
-  totalMensalCentavos,
-  MAX_LOJAS,
-  type Situacao,
   primeiroVencimento,
   situacaoDoPainel,
   situacaoPeloEventoAsaas,
   soDigitos,
   tokenConfere,
+  totalMensalCentavos,
   urlSegura,
+  MAX_LOJAS,
+  type Situacao,
 } from './assinatura'
 
 const ASAAS_API_KEY = defineSecret('ASAAS_API_KEY')
 const ASAAS_WEBHOOK_TOKEN = defineSecret('ASAAS_WEBHOOK_TOKEN')
 
-/** Valor mensal em reais: R$ 149 + R$ 79 por loja extra. Preços em assinatura.ts (e na landing, src/data/preco.ts). */
+/** Valor mensal (R$) para N lojas: Pro + Expansão. Preços em assinatura.ts e src/data/preco.ts. */
 const valorMensal = (lojas: number) => totalMensalCentavos(lojas) / 100
+const descricaoDoPlano = (lojas: number) =>
+  lojas > 1 ? `Tá no Caixa Pro + Expansão (${lojas} lojas)` : 'Tá no Caixa Pro (1 loja)'
 
 const db = getFirestore()
 
+/** Quem paga por esta loja: a rede (pelo dono) ou a própria loja. E quantas lojas entram na conta. */
+async function contaDeCobranca(restauranteId: string): Promise<{ contaId: string; lojas: number }> {
+  const rest = (await db.doc(`restaurants/${restauranteId}`).get()).data() ?? {}
+  const redeId = rest.redeId as string | undefined
+  if (redeId) {
+    const rede = (await db.doc(`redes/${redeId}`).get()).data()
+    const donoUid = rede?.donoUid as string | undefined
+    if (donoUid && (await db.doc(`restaurants/${donoUid}`).get()).exists) {
+      return { contaId: donoUid, lojas: Math.max(1, (rede?.lojas as unknown[] | undefined)?.length ?? 1) }
+    }
+  }
+  return { contaId: restauranteId, lojas: 1 }
+}
+
+/** Exige dono/gestão da loja pedida e devolve a conta que paga por ela (também exigindo dono/gestão lá). */
+async function contaDoPedido(uid: string | undefined, rid: string | undefined): Promise<{ contaId: string; lojas: number }> {
+  await exigirDonoOuGestao(uid, rid)
+  const conta = await contaDeCobranca(rid!)
+  await exigirDonoOuGestao(uid, conta.contaId)
+  return conta
+}
+
 /**
+ * Situação da conta pro painel: teste (com dias restantes), ativa, pagamento
+ * que falhou ou vencido. Qualquer membro da loja consulta; o 1º acesso abre
+ * o teste grátis. `responsavel` diz se quem pergunta pode assinar (dono/gestão
+ * da conta que paga) — os outros só veem o aviso.
+ */
+export const statusAssinatura = onCall(async (req) => {
+  const uid = req.auth?.uid
+  if (!uid) throw new HttpsError('unauthenticated', 'Faça login primeiro')
+  const rid = (req.data as Record<string, string> | undefined)?.restauranteId
+  if (!rid) throw new HttpsError('invalid-argument', 'restauranteId obrigatório')
+  const membros = (await db.doc(`restaurants/${rid}`).get()).data()?.memberUids as string[] | undefined
+  if (!membros?.includes(uid)) throw new HttpsError('permission-denied', 'Você não faz parte desta loja')
+
+  const conta = await contaDeCobranca(rid)
+  const ref = db.doc(`assinaturas/${conta.contaId}`)
+  const dados = await db.runTransaction(async (tx) => {
+    const atual = (await tx.get(ref)).data() ?? {}
+    if (atual.testeAte) return atual
+    const agora = new Date()
+    const novo = { testeIniciadoEm: agora.toISOString(), testeAte: fimDoTeste(agora) }
+    tx.set(ref, novo, { merge: true })
+    return { ...atual, ...novo }
+  })
+
+  // Ninguém termina o teste antes de FIM_DO_TESTE; quem começou depois fica com os dias dele.
+  const testeAte = fimDoTesteDaConta(dados.testeAte as string | undefined)
+  const { acesso, diasRestantes } = acessoDaConta(dados.status as Situacao | undefined, testeAte, new Date())
+  let responsavel = false
+  try {
+    await exigirDonoOuGestao(uid, conta.contaId)
+    responsavel = true
+  } catch {
+    /* gerente de uma loja da rede: vê o aviso, quem assina é o dono */
+  }
+  return {
+    acesso,
+    diasRestantes,
+    testeIniciadoEm: ((dados.testeIniciadoEm ?? dados.testeDesde) as string | undefined) ?? null,
+    testeAte,
+    lojas: conta.lojas,
+    lojasAssinadas: (dados.status === 'ativa' ? (dados.lojas as number | undefined) : undefined) ?? null,
+    contaId: conta.contaId,
+    responsavel,
+  }
+})
+
+/**
+ * Versão anterior da consulta (barra de teste por loja). O painel novo usa
+ * `statusAssinatura`; esta fica pra quem ainda está com o site antigo aberto.
+ *
  * Situação da assinatura de UMA loja, pra barra do painel: em teste (até
  * quando e quantos dias faltam), ativa ou com pagamento falhando. Cada loja
- * tem a própria assinatura (loja extra da rede herda o status de quem paga). Qualquer membro pode perguntar; `ehDono` diz se
+ * tem a própria assinatura. Qualquer membro pode perguntar; `ehDono` diz se
  * quem pergunta é quem paga (só o dono vê o botão de assinar).
  */
 export const situacaoDaAssinatura = onCall(async (req) => {
@@ -137,39 +225,6 @@ function faturaRelevante(cobrancas: Cobranca[]): Cobranca | undefined {
   return cobrancas.find((c) => c.status === 'PENDING' || c.status === 'OVERDUE') ?? cobrancas[0]
 }
 
-/* ------------------------------- Rede ----------------------------------- */
-
-/** Lojas da rede que são de fato do dono: a rede lista, a loja aponta de volta pra rede
- * e o dono é membro. A lista da rede é gravada pelo app, então não basta ela sozinha. */
-async function lojasDoDono(redeId: string, donoUid: string): Promise<string[]> {
-  const rede = (await db.doc(`redes/${redeId}`).get()).data()
-  if (!rede || rede.donoUid !== donoUid) return []
-  const ids = ((rede.lojas ?? []) as { restauranteId: string }[]).map((l) => l.restauranteId)
-  const docs = ids.length ? await db.getAll(...ids.map((id) => db.doc(`restaurants/${id}`))) : []
-  return docs
-    .filter((d) => d.exists && d.data()?.redeId === redeId && ((d.data()?.memberUids ?? []) as string[]).includes(donoUid))
-    .map((d) => d.id)
-}
-
-/** Copia a situação da loja que paga pra todas as lojas extras dela. */
-async function propagarParaExtras(pagadorId: string, status: Situacao, agora: string): Promise<void> {
-  const extras = await db.collection('assinaturas').where('pagadorId', '==', pagadorId).get()
-  if (extras.empty) return
-  const lote = db.batch()
-  extras.docs.forEach((d) => lote.set(d.ref, { status, atualizadoEm: agora }, { merge: true }))
-  await lote.commit()
-}
-
-/** No 1º pagamento, as outras lojas que já estavam na rede (cobradas como extra) passam a ter `pagadorId`. */
-async function adotarLojasDaRede(pagadorId: string, redeId: string, agora: string): Promise<void> {
-  const dono = (await db.doc(`redes/${redeId}`).get()).data()?.donoUid as string | undefined
-  const outras = dono ? (await lojasDoDono(redeId, dono)).filter((id) => id !== pagadorId) : []
-  if (!outras.length) return
-  const lote = db.batch()
-  outras.forEach((id) => lote.set(db.doc(`assinaturas/${id}`), { pagadorId, atualizadoEm: agora }, { merge: true }))
-  await lote.commit()
-}
-
 /**
  * Inicia a assinatura no Asaas e devolve o link da fatura (onde a pessoa escolhe
  * Pix, boleto ou cartão). O Asaas exige nome e CPF/CNPJ de quem paga.
@@ -178,13 +233,10 @@ async function adotarLojasDaRede(pagadorId: string, redeId: string, agora: strin
  */
 export const criarCheckoutAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (req) => {
   const d = (req.data ?? {}) as Record<string, unknown>
-  const restauranteId = await exigirDonoOuGestao(req.auth?.uid, d.restauranteId as string | undefined)
-
-  // As lojas cobradas saem da rede (no servidor), não do navegador.
-  const redeId = (await db.doc(`restaurants/${restauranteId}`).get()).data()?.redeId as string | undefined
-  const daRede = redeId ? await lojasDoDono(redeId, req.auth!.uid) : []
-  const naRede = !!redeId && daRede.includes(restauranteId)
-  const lojas = Math.min(MAX_LOJAS, Math.max(1, naRede ? daRede.length : 1))
+  // A rede paga numa conta só (a do dono), por todas as lojas cadastradas.
+  const conta = await contaDoPedido(req.auth?.uid, d.restauranteId as string | undefined)
+  const restauranteId = conta.contaId
+  const lojas = Math.min(MAX_LOJAS, conta.lojas)
   const nome = String(d.nome ?? '').trim()
   if (nome.length < 3 || nome.length > 120) throw new HttpsError('invalid-argument', 'Informe o nome de quem vai pagar')
   if (!cpfCnpjValido(d.cpfCnpj as string | undefined)) throw new HttpsError('invalid-argument', 'CPF ou CNPJ inválido')
@@ -195,8 +247,7 @@ export const criarCheckoutAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (re
   try {
     const ref = db.doc(`assinaturas/${restauranteId}`)
     const dados = (await ref.get()).data() ?? {}
-    if (dados.status === 'ativa') throw new HttpsError('failed-precondition', 'Esta loja já tem assinatura ativa')
-    if (dados.pagadorId) throw new HttpsError('failed-precondition', 'Esta loja já entra na assinatura da loja principal da rede')
+    if (dados.status === 'ativa') throw new HttpsError('failed-precondition', 'Esta conta já tem assinatura ativa')
 
     // Já começou a assinar e não pagou? Reaproveita (e ajusta o nº de lojas).
     let subscriptionId = dados.asaasSubscriptionId as string | undefined
@@ -204,7 +255,7 @@ export const criarCheckoutAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (re
       const atual = await asaas<{ status?: string; value?: number }>('GET', `/subscriptions/${subscriptionId}`).catch(() => null)
       if (atual?.status !== 'ACTIVE') subscriptionId = undefined // inativa/removida: cria outra
       else if (atual.value !== valor) {
-        await asaas('PUT', `/subscriptions/${subscriptionId}`, { value: valor, updatePendingPayments: true })
+        await asaas('PUT', `/subscriptions/${subscriptionId}`, { value: valor, description: descricaoDoPlano(lojas), updatePendingPayments: true })
       }
     }
 
@@ -221,7 +272,7 @@ export const criarCheckoutAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (re
         value: valor,
         cycle: 'MONTHLY',
         nextDueDate: primeiroVencimento(fimDoTesteDaConta(dados.testeAte as string | undefined), new Date()),
-        description: `Tá no Caixa — ${lojas} ${lojas === 1 ? 'loja' : 'lojas'}`,
+        description: descricaoDoPlano(lojas),
         externalReference: restauranteId,
       }
       try {
@@ -234,7 +285,7 @@ export const criarCheckoutAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (re
     }
 
     await ref.set(
-      { provedor: 'asaas', plano: 'pro', lojas, redeId: naRede ? redeId : null, asaasCustomerId: customerId ?? dados.asaasCustomerId ?? null, asaasSubscriptionId: subscriptionId, atualizadoEm: new Date().toISOString() },
+      { provedor: 'asaas', plano: 'pro', lojas, asaasCustomerId: customerId ?? dados.asaasCustomerId ?? null, asaasSubscriptionId: subscriptionId, atualizadoEm: new Date().toISOString() },
       { merge: true },
     )
 
@@ -248,7 +299,7 @@ export const criarCheckoutAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (re
 
 /** Link da fatura atual (ver, pagar, baixar comprovante). O Asaas não tem portal do cliente. */
 export const faturaAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (req) => {
-  const restauranteId = await exigirDonoOuGestao(req.auth?.uid, (req.data as Json | undefined)?.restauranteId as string | undefined)
+  const restauranteId = (await contaDoPedido(req.auth?.uid, (req.data as Json | undefined)?.restauranteId as string | undefined)).contaId
   const subscriptionId = (await db.doc(`assinaturas/${restauranteId}`).get()).data()?.asaasSubscriptionId as string | undefined
   if (!subscriptionId) throw new HttpsError('failed-precondition', 'Este restaurante ainda não tem assinatura no Asaas')
   try {
@@ -262,7 +313,7 @@ export const faturaAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (req) => {
 
 /** Cancela a assinatura no Asaas. O status vira "cancelada" quando o webhook chegar. */
 export const cancelarAssinaturaAsaas = onCall({ secrets: [ASAAS_API_KEY] }, async (req) => {
-  const restauranteId = await exigirDonoOuGestao(req.auth?.uid, (req.data as Json | undefined)?.restauranteId as string | undefined)
+  const restauranteId = (await contaDoPedido(req.auth?.uid, (req.data as Json | undefined)?.restauranteId as string | undefined)).contaId
   const subscriptionId = (await db.doc(`assinaturas/${restauranteId}`).get()).data()?.asaasSubscriptionId as string | undefined
   if (!subscriptionId) throw new HttpsError('failed-precondition', 'Este restaurante ainda não tem assinatura no Asaas')
   try {
@@ -347,9 +398,6 @@ export const asaasWebhook = onRequest({ secrets: [ASAAS_WEBHOOK_TOKEN, RESEND_AP
             { status: situacao, asaasEventoEm: eventoEm, atualizadoEm: agora, ...(situacao === 'ativa' ? { ultimaFaturaPagaEm: agora } : {}), ...primeira },
             { merge: true },
           )
-          const redeId = (await assinaturaRef.get()).data()?.redeId as string | undefined
-          if (situacao === 'ativa' && redeId) await adotarLojasDaRede(restauranteId, redeId, agora)
-          await propagarParaExtras(restauranteId, situacao, agora)
         }
         // Fatura em aberto só avisa se não chegou coisa mais nova (ex.: já pagou).
         const email = emailDoEventoAsaas(evento, corpo, !!(gravado?.primeiraFaturaPagaEm ?? gravado?.ultimaFaturaPagaEm))
@@ -366,84 +414,34 @@ export const asaasWebhook = onRequest({ secrets: [ASAAS_WEBHOOK_TOKEN, RESEND_AP
   }
 })
 
-/* ---------------------------- Loja extra -------------------------------- */
-
 /**
- * Abre uma loja nova na rede de quem já assina, somando + R$ 79/mês na assinatura
- * do Asaas (vale a partir da próxima fatura, inclusive a que estiver em aberto).
- * Sem o Pro pago, nada de loja. Cria o tenant com o básico; o app completa a
- * configuração (tetos, mês de abertura).
+ * Rede ganhou ou perdeu loja → acerta o valor da assinatura no Asaas (Pro +
+ * Expansão), também nas cobranças ainda em aberto. Sem assinatura ainda, não
+ * faz nada: o checkout já cobra pelas lojas cadastradas na hora de assinar.
  */
-export const abrirLojaExtra = onCall({ secrets: [ASAAS_API_KEY] }, async (req) => {
-  const uid = req.auth?.uid
-  const { restauranteId: rid, nome, bairro, cidade, tipoNegocio } = (req.data ?? {}) as Record<string, string>
-  const restauranteId = await exigirDonoOuGestao(uid, rid)
-  const nomeLoja = (nome ?? '').trim().slice(0, 80)
-  if (!nomeLoja) throw new HttpsError('invalid-argument', 'Dê um nome pra loja')
-
-  const atual = (await db.doc(`restaurants/${restauranteId}`).get()).data()
-  const redeId = atual?.redeId as string | undefined
-  const rede = redeId ? (await db.doc(`redes/${redeId}`).get()).data() : undefined
-  if (!redeId || !rede || rede.donoUid !== uid) throw new HttpsError('permission-denied', 'Só o dono da rede abre loja nova')
-
-  // Quem paga: a própria loja, ou a loja principal se esta já é uma extra.
-  const minha = (await db.doc(`assinaturas/${restauranteId}`).get()).data()
-  const pagadorId = (minha?.pagadorId as string | undefined) ?? restauranteId
-  const pagadorRef = db.doc(`assinaturas/${pagadorId}`)
-  const pagador = pagadorId === restauranteId ? minha : (await pagadorRef.get()).data()
-  const status = pagador?.status as Situacao | undefined
-  const subscriptionId = pagador?.asaasSubscriptionId as string | undefined
-  if (!estaPago(status) || !subscriptionId) {
-    throw new HttpsError('failed-precondition', 'Loja extra precisa do Pro assinado. No teste é uma loja só.', { motivo: 'plano_pro' })
-  }
-  const lojasNaRede = ((rede.lojas ?? []) as unknown[]).length
-  if (lojasNaRede >= MAX_LOJAS) throw new HttpsError('resource-exhausted', `A rede já tem ${MAX_LOJAS} lojas`)
-
-  // 1. Ajusta o valor da assinatura: +1 loja extra.
-  const lojas = Math.max(Number(pagador?.lojas ?? 1), lojasNaRede) + 1
-  try {
-    await asaas('PUT', `/subscriptions/${subscriptionId}`, {
-      value: valorMensal(lojas),
-      updatePendingPayments: true,
-      description: `Tá no Caixa — ${lojas} lojas`,
-    })
-  } catch (e) {
-    throw paraHttpsError(e, 'abrirLojaExtra')
-  }
-
-  // 2. Cria a loja. Daqui pra frente a assinatura já mudou: se algo falhar, fica no log.
-  const slug = nomeLoja.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').slice(0, 24)
-  const novoId = `${redeId}-${slug}-${Math.random().toString(36).slice(2, 6)}`
-  const agora = new Date().toISOString()
-  const loja = { restauranteId: novoId, nome: nomeLoja, bairro: (bairro ?? '').trim(), cidade: (cidade ?? '').trim() || 'Rio de Janeiro', propria: true }
-  const lote = db.batch()
-  lote.set(db.doc(`restaurants/${novoId}`), {
-    nome: loja.nome,
-    bairro: loja.bairro,
-    cidade: loja.cidade,
-    tipoOperacao: 'delivery_salao',
-    tipoCozinha: '',
-    cnpj: '',
-    regimeTributario: 'simples',
-    aliquotaImposto: 0.06,
-    // Loja nova começa sem meta; o dono define no Plano do mês.
-    metaFaturamento: 0,
-    tipoNegocio: tipoNegocio === 'franqueada' ? 'franqueada' : 'multi_loja',
-    redeId,
-    bandeira: (rede.nome as string) ?? '',
-    memberUids: [uid],
-    criadoPor: uid,
-  })
-  lote.set(db.doc(`restaurants/${novoId}/membros/${uid}`), {
-    nome: 'Franqueador',
-    inicial: 'F',
-    cor: '#7B6A8C',
-    papel: 'franqueador',
-    conviteStatus: 'ativo',
-  })
-  lote.set(db.doc(`assinaturas/${novoId}`), { status, pagadorId, criadoEm: agora, atualizadoEm: agora })
-  lote.set(pagadorRef, { lojas, redeId, atualizadoEm: agora }, { merge: true })
-  lote.set(db.doc(`redes/${redeId}`), { lojas: FieldValue.arrayUnion(loja) }, { merge: true })
-  await lote.commit()
-  return loja
-})
+export const lojasDaRedeNaAssinatura = onDocumentWritten(
+  { document: 'redes/{redeId}', secrets: [ASAAS_API_KEY] },
+  async (event) => {
+    const depois = event.data?.after.data()
+    if (!depois) return
+    const antes = event.data?.before.data()
+    const lojas = Math.min(MAX_LOJAS, Math.max(1, (depois.lojas as unknown[] | undefined)?.length ?? 1))
+    if (antes && ((antes.lojas as unknown[] | undefined)?.length ?? 1) === lojas) return
+    const donoUid = depois.donoUid as string | undefined
+    if (!donoUid) return
+    const ref = db.doc(`assinaturas/${donoUid}`)
+    const a = (await ref.get()).data()
+    if (!a?.asaasSubscriptionId || a.status === 'cancelada' || a.lojas === lojas) return
+    try {
+      await asaas('PUT', `/subscriptions/${a.asaasSubscriptionId as string}`, {
+        value: valorMensal(lojas),
+        description: descricaoDoPlano(lojas),
+        updatePendingPayments: true,
+      })
+      await ref.set({ lojas, atualizadoEm: new Date().toISOString() }, { merge: true })
+      console.log(`assinatura ${donoUid}: ${lojas} loja(s), R$ ${valorMensal(lojas)}`)
+    } catch (e) {
+      console.error('lojasDaRedeNaAssinatura:', e instanceof Error ? e.message : e)
+    }
+  },
+)

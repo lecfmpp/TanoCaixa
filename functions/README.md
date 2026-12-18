@@ -77,19 +77,22 @@ esperar a madrugada: Cloud Scheduler → `firebase-schedule-repetirDespesasRecor
 
 ## Asaas (assinaturas)
 
-`functions/src/asaas.ts` expõe `criarCheckoutAsaas`, `faturaAsaas`, `cancelarAssinaturaAsaas`,
-`abrirLojaExtra`, `asaasWebhook` e `situacaoDaAssinatura` (lê o status pro painel);
-`src/testeTrigger.ts` expõe `comecarTeste`. Estado em `assinaturas/{restauranteId}`
-(coleção só do servidor: `status`, `testeDesde`, `testeAte`, `lojas`, `pagadorId`,
-`asaasCustomerId`, `asaasSubscriptionId`, `asaasEventoEm`).
+`functions/src/asaas.ts` expõe `statusAssinatura` (o que o painel lê), `criarCheckoutAsaas`,
+`faturaAsaas`, `cancelarAssinaturaAsaas`, `asaasWebhook`, `lojasDaRedeNaAssinatura` (gatilho em
+`redes/{id}`) e `situacaoDaAssinatura` (só pro site antigo); `src/testeTrigger.ts` expõe
+`comecarTeste`. Estado em `assinaturas/{conta}` (coleção só do servidor: `status`, `testeDesde`,
+`testeAte`, `lojas`, `asaasCustomerId`, `asaasSubscriptionId`, `asaasEventoEm`).
 
-**Plano único** (`src/assinatura.ts`, espelhado em `src/data/planos.ts` e `src/data/preco.ts` do app):
-- **Teste**: 14 dias com tudo liberado pra 1 loja, sem cartão. Começa sozinho quando o
-  restaurante nasce (`comecarTeste`). Vencido **não trava nada**: o app só mostra o aviso pra assinar.
-- **Pro**: R$ 149/mês a primeira loja + R$ 79/mês por loja extra da rede. O checkout conta as
-  lojas da rede no servidor; no 1º pagamento as outras lojas da rede ganham `pagadorId`.
-- **Loja extra** é a única coisa que exige o Pro pago: `abrirLojaExtra` sobe o valor da assinatura
-  no Asaas (`updatePendingPayments`) e só então cria a loja. O webhook copia o status pras extras.
+**Conta que paga**: loja sozinha paga em `assinaturas/{restauranteId}`; a rede inteira paga numa
+assinatura só, em `assinaturas/{uid do dono da rede}`.
+
+**Pro + Expansão** (`src/assinatura.ts`, espelhado em `src/data/preco.ts` do app):
+- **Teste**: 14 dias, sem cartão, com quantas lojas a rede tiver (dá pra cadastrar todas já no
+  onboarding). Começa quando o restaurante nasce (`comecarTeste`) ou no 1º `statusAssinatura`,
+  nunca antes de `FIM_DO_TESTE`. Vencido **não trava nada**: o painel só mostra o aviso pra assinar.
+- **Pro**: R$ 149/mês com 1 loja. **Expansão** (opcional): + R$ 79/mês por loja a mais. O checkout
+  conta as lojas da rede no servidor; depois de assinado, `lojasDaRedeNaAssinatura` acerta o valor
+  no Asaas (`updatePendingPayments`) quando a rede ganha ou perde loja.
 - **Migração** (14 dias a partir de agora pra quem já existe): `node scripts/migrar-teste-14-dias.cjs`
   (só mostra) e `--aplicar` (grava).
 
@@ -97,7 +100,7 @@ esperar a madrugada: Cloud Scheduler → `firebase-schedule-repetirDespesasRecor
    **sandbox** `$aact_hmlg_…` aponta sozinha para o sandbox; chave de produção, para produção) e
    `ASAAS_WEBHOOK_TOKEN` (string aleatória de 32+ caracteres; ler com
    `firebase functions:secrets:access ASAAS_WEBHOOK_TOKEN --project tanocaixa`).
-2. `firebase deploy --only functions:criarCheckoutAsaas,functions:faturaAsaas,functions:cancelarAssinaturaAsaas,functions:asaasWebhook,functions:abrirLojaExtra,functions:comecarTeste`
+2. `firebase deploy --only functions:criarCheckoutAsaas,functions:faturaAsaas,functions:cancelarAssinaturaAsaas,functions:asaasWebhook,functions:statusAssinatura,functions:lojasDaRedeNaAssinatura,functions:comecarTeste`
 3. Asaas → Integrações → Webhooks: URL `https://us-central1-tanocaixa.cloudfunctions.net/asaasWebhook`
    (ou `/api/asaas-webhook` pelo Hosting), **Token de autenticação** = `ASAAS_WEBHOOK_TOKEN`,
    eventos de **cobranças** e de **assinaturas**. Sandbox e produção têm webhooks separados.

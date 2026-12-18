@@ -2,7 +2,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useSearchParams } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { Sidebar } from './Sidebar'
-import { BarraTeste } from '@/components/assinatura/BarraTeste'
+import { AbasDeLojas } from './AbasDeLojas'
+import { BarraPlano } from '@/components/assinatura/BarraPlano'
 import { Logo } from '@/components/ui/Logo'
 import { cn } from '@/lib/cn'
 import { useLojasAcessiveis, usePlanoContas, useTenant } from '@/data/hooks'
@@ -74,8 +75,8 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Aviso do teste grátis pro dono, acima de tudo */}
-        <BarraTeste />
+        {/* Aviso do teste grátis pro dono, acima de tudo. Teste vencido não trava: a barra só avisa. */}
+        <BarraPlano />
 
         {/* Topo só no mobile/tablet */}
         <header className="flex items-center justify-between border-b border-divisoria bg-superficie px-4 py-3 tab:hidden">
@@ -88,6 +89,9 @@ export function AppShell() {
             {gaveta ? <X size={20} /> : <Menu size={20} />}
           </button>
         </header>
+
+        {/* Topo no desktop: as lojas que a pessoa pode abrir, uma aba cada */}
+        <AbasDeLojas />
 
         <main className={cn('scroll-fina flex-1 overflow-y-auto', 'px-5 py-5 tab:px-7 tab:py-6')}>
           <div className="mx-auto max-w-[1180px]">

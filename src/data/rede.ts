@@ -11,8 +11,7 @@
 
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore'
 import { nomeDoMesAtual } from './planoMes'
-import { httpsCallable } from 'firebase/functions'
-import { db, functions } from '@/lib/firebase'
+import { db } from '@/lib/firebase'
 import { TETOS_PADRAO } from './planoContas'
 import type { TipoNegocio } from '@/types'
 
@@ -79,24 +78,50 @@ export async function criarRede(p: {
 }
 
 /**
- * Abre uma loja nova dentro da rede, como loja extra do Pro (+ R$ 79/mês).
- * Quem cria é a Cloud Function `abrirLojaExtra`: ela soma + R$ 79 na assinatura do Asaas primeiro
- * (sem o Pro pago, nada de loja), cria o tenant com o dono da rede em
- * memberUids e registra na lista da rede. Aqui só completamos a configuração.
+ * Abre uma loja nova dentro da rede: cria o tenant, põe o dono da rede em
+ * memberUids (senão as regras barram a leitura) e registra na lista da rede.
  */
 export async function abrirLoja(p: {
-  restauranteId: string
+  rede: RedeDoc
+  uid: string
   nome: string
   bairro: string
   cidade: string
   tipoNegocio: TipoNegocio
+  aliquotaImposto: number
+  metaFaturamento: number
 }): Promise<LojaDaRede> {
-  const abrir = httpsCallable<typeof p, LojaDaRede>(functions, 'abrirLojaExtra')
-  const loja = (await abrir(p)).data
-  await setDoc(
-    doc(db, 'restaurants', loja.restauranteId),
-    { tetos: TETOS_PADRAO, aberturaMes: nomeDoMesAtual() },
-    { merge: true },
-  )
+  const rid = `${p.rede.id}-${p.nome.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}-${Math.random().toString(36).slice(2, 6)}`
+  await setDoc(doc(db, 'restaurants', rid), {
+    nome: p.nome,
+    bairro: p.bairro,
+    cidade: p.cidade,
+    tipoOperacao: 'delivery_salao',
+    tipoCozinha: '',
+    cnpj: '',
+    regimeTributario: 'simples',
+    aliquotaImposto: p.aliquotaImposto,
+    metaFaturamento: p.metaFaturamento,
+    tetos: TETOS_PADRAO,
+    aberturaMes: nomeDoMesAtual(),
+    tipoNegocio: p.tipoNegocio,
+    redeId: p.rede.id,
+    bandeira: p.rede.nome,
+    memberUids: [p.uid],
+    criadoPor: p.uid,
+  })
+  // Lojas da própria rede: quem abriu é o dono. Na franquia, é a franqueadora.
+  const franquia = p.rede.tipo === 'franquia'
+  await setDoc(doc(db, 'restaurants', rid, 'membros', p.uid), {
+    nome: franquia ? 'Franqueador' : 'Dono',
+    inicial: franquia ? 'F' : 'D',
+    cor: franquia ? '#7B6A8C' : '#2E5F73',
+    papel: franquia ? 'franqueador' : 'dono',
+    conviteStatus: 'ativo',
+  })
+
+  const loja: LojaDaRede = { restauranteId: rid, nome: p.nome, bairro: p.bairro, cidade: p.cidade, propria: true }
+  // A lista da rede muda o nº de lojas cobradas (gatilho lojasDaRedeNaAssinatura).
+  await salvarRede(p.rede.id, { lojas: [...p.rede.lojas, loja] })
   return loja
 }
