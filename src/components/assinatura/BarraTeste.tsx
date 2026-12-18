@@ -1,24 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
-import { httpsCallable } from 'firebase/functions'
 import { Link } from 'react-router-dom'
 import { CreditCard, AlertTriangle } from 'lucide-react'
-import { functions } from '@/lib/firebase'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/AuthContext'
-import { useTenant } from '@/data/hooks'
-
-type Situacao = 'ativa' | 'pagamento_falhou' | 'teste' | 'teste_acabou'
-
-interface Resposta {
-  situacao: Situacao
-  diasRestantes: number
-  testeAte: string
-  /** Começo do teste; sem ele, a barra conta com 14 dias. */
-  testeDesde?: string | null
-  ehDono: boolean
-}
-
-const situacaoFn = httpsCallable<{ restauranteId: string }, Resposta>(functions, 'situacaoDaAssinatura')
+import { useSituacaoAssinatura, type RespostaSituacao } from './situacao'
 
 /** "25/11", no fuso de Brasília. */
 function diaDoFim(iso: string): string {
@@ -28,7 +12,7 @@ function diaDoFim(iso: string): string {
 const DIA = 86_400_000
 
 /** Quanto do teste ainda resta (0 a 1): enche no começo e esvazia até o fim. */
-function fracaoRestante(s: Resposta): number {
+function fracaoRestante(s: RespostaSituacao): number {
   const fim = Date.parse(s.testeAte)
   const inicio = s.testeDesde ? Date.parse(s.testeDesde) : NaN
   const total = Number.isFinite(inicio) && fim > inicio ? (fim - inicio) / DIA : Math.max(14, s.diasRestantes)
@@ -43,24 +27,16 @@ function fracaoRestante(s: Resposta): number {
  */
 export function BarraTeste() {
   const { sessao } = useAuth()
-  const tenant = useTenant()
   const ativo = !!sessao && !sessao.demo
-
-  const q = useQuery({
-    queryKey: [tenant, 'situacao-assinatura'],
-    queryFn: async () => (await situacaoFn({ restauranteId: tenant })).data,
-    enabled: ativo,
-    staleTime: 5 * 60_000,
-    retry: 1,
-  })
+  const q = useSituacaoAssinatura()
 
   const s = q.data
-  if (!ativo || !s || !s.ehDono || s.situacao === 'ativa') return null
+  // Teste acabou: quem cuida disso é a trava (modal), pra todo mundo da loja.
+  if (!ativo || !s || !s.ehDono || s.situacao === 'ativa' || s.situacao === 'teste_acabou') return null
 
   const fim = diaDoFim(s.testeAte)
   const falhou = s.situacao === 'pagamento_falhou'
-  const acabou = s.situacao === 'teste_acabou'
-  const urgente = falhou || acabou || s.diasRestantes <= 3
+  const urgente = falhou || s.diasRestantes <= 3
   const dias = s.diasRestantes === 1 ? '1 dia' : `${s.diasRestantes} dias`
   const botao =
     'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-botao bg-telhado px-3 text-[13px] font-bold text-creme transition hover:brightness-95 disabled:opacity-60'
@@ -74,11 +50,11 @@ export function BarraTeste() {
         urgente ? 'border-telha-alerta/25 bg-telha-alerta/10' : 'border-sol/40 bg-insight-fundo',
       )}
     >
-      {falhou || acabou ? (
+      {falhou ? (
         <p className="flex min-w-0 flex-1 items-center gap-2 font-bold text-tinta">
           <AlertTriangle size={16} className="shrink-0 text-telha-alerta" />
           <span className="truncate">
-            {falhou ? 'Pagamento falhou' : `Seu teste acabou em ${fim}`}
+            Pagamento falhou
           </span>
         </p>
       ) : (

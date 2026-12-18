@@ -30,6 +30,7 @@ const Cmv = lazy(() => import('@/pages/painel/Cmv').then((m) => ({ default: m.Cm
 const Dashboard = lazy(() => import('@/pages/painel/Numeros').then((m) => ({ default: m.Dashboard })))
 const Configuracoes = lazy(() => import('@/pages/painel/Configuracoes').then((m) => ({ default: m.Configuracoes })))
 const Perfil = lazy(() => import('@/pages/painel/Perfil').then((m) => ({ default: m.Perfil })))
+const PagarPage = lazy(() => import('@/pages/PagarPage').then((m) => ({ default: m.PagarPage })))
 const ConvitePage = lazy(() => import('@/pages/auth/ConvitePage').then((m) => ({ default: m.ConvitePage })))
 const Plano = lazy(() => import('@/pages/painel/Plano').then((m) => ({ default: m.Plano })))
 const PdvLayout = lazy(() => import('@/pages/pdv/PdvLayout').then((m) => ({ default: m.PdvLayout })))
@@ -78,6 +79,7 @@ export default function App() {
               <Route path="/esqueci" element={<EsqueciSenhaPage />} />
               <Route path="/onboarding" element={<OnboardingPage />} />
               <Route path="/convite/:token" element={<ConvitePage />} />
+              <Route path="/pagar/:token" element={<PagarPage />} />
               <Route path="/conta/acao" element={<AcaoContaPage />} />
               <Route path="/emails" element={<EmailsPage />} />
 

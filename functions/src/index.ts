@@ -281,6 +281,7 @@ export const ifoodWebhook = onRequest({ secrets: SEGREDOS }, async (req, res) =>
 
 /* ------------------------- Asaas (assinaturas) --------------------------- */
 export { situacaoDaAssinatura, criarCheckoutAsaas, faturaAsaas, cancelarAssinaturaAsaas, asaasWebhook, abrirLojaExtra } from './asaas'
+export { pedirPagamentoAoResponsavel, verPedidoPagamento, pagarPorPedido } from './asaas'
 
 /* --------------- Teste de 14 dias (restaurante novo) ---------------- */
 export { comecarTeste } from './testeTrigger'
