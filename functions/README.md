@@ -75,114 +75,38 @@ despesa do mês que acabou de virar. Regras em `src/recorrentes.ts`, gravação 
 Publicar: `firebase deploy --only functions:repetirDespesasRecorrentes`. Para rodar já, sem
 esperar a madrugada: Cloud Scheduler → `firebase-schedule-repetirDespesasRecorrentes-us-central1` → Forçar execução.
 
-## Stripe (assinaturas)
+## Asaas (assinaturas)
 
-`src/stripe.ts` expõe `criarCheckoutAssinatura`, `portalAssinatura` e
-`stripeWebhook`. Usa Billing (subscriptions), Tax (automatic_tax) e Customer
-Portal. Integração multi-tenant: cada restaurante é um customer Stripe.
+`functions/src/asaas.ts` expõe `criarCheckoutAsaas`, `faturaAsaas`, `cancelarAssinaturaAsaas`,
+`abrirLojaExtra`, `asaasWebhook` e `situacaoDaAssinatura` (lê o status pro painel);
+`src/testeTrigger.ts` expõe `comecarTeste`. Estado em `assinaturas/{restauranteId}`
+(coleção só do servidor: `status`, `testeDesde`, `testeAte`, `lojas`, `pagadorId`,
+`asaasCustomerId`, `asaasSubscriptionId`, `asaasEventoEm`).
 
-### Setup passo a passo
+**Plano único** (`src/assinatura.ts`, espelhado em `src/data/planos.ts` e `src/data/preco.ts` do app):
+- **Teste**: 14 dias com tudo liberado pra 1 loja, sem cartão. Começa sozinho quando o
+  restaurante nasce (`comecarTeste`). Vencido **não trava nada**: o app só mostra o aviso pra assinar.
+- **Pro**: R$ 149/mês a primeira loja + R$ 79/mês por loja extra da rede. O checkout conta as
+  lojas da rede no servidor; no 1º pagamento as outras lojas da rede ganham `pagadorId`.
+- **Loja extra** é a única coisa que exige o Pro pago: `abrirLojaExtra` sobe o valor da assinatura
+  no Asaas (`updatePendingPayments`) e só então cria a loja. O webhook copia o status pras extras.
+- **Migração** (14 dias a partir de agora pra quem já existe): `node scripts/migrar-teste-14-dias.cjs`
+  (só mostra) e `--aplicar` (grava).
 
-#### 1. Criar Products e Prices (modo test primeiro)
-
-Acesse [dashboard.stripe.com](https://dashboard.stripe.com) → modo test.
-
-**Produto 1: Cozinha só**
-- Dashboard → Products → **New** → "Cozinha só"
-- Pricing → **Recurring** → Monthly, R$ 79,00 BRL
-- Copie o Price ID (`price_xxx`).
-
-**Produto 2: Casa cheia**
-- Dashboard → Products → **New** → "Casa cheia"
-- Pricing → **Recurring** → Monthly, R$ 149,00 BRL
-- Copie o Price ID.
-
-**Produto 3: Mais de uma casa**
-- Dashboard → Products → **New** → "Mais de uma casa"
-- Pricing → **Recurring** → Monthly, R$ 299,00 BRL
-- Copie o Price ID.
-
-#### 2. Guardar as chaves do Stripe
-
-Você precisa de:
-- **STRIPE_SECRET_KEY**: Dashboard → Developers → API Keys → Secret key (começa com `sk_test_` em test, `sk_live_` em produção)
-- **STRIPE_WEBHOOK_SECRET**: gerado após registrar webhook (próximo passo)
-- **STRIPE_PRICE_COZINHA**: `price_xxx` do primeiro produto
-- **STRIPE_PRICE_CASA**: `price_xxx` do segundo
-- **STRIPE_PRICE_REDE**: `price_xxx` do terceiro
-
-Rodando **localmente** (para testar antes de deploy):
-```bash
-firebase functions:secrets:set STRIPE_SECRET_KEY
-firebase functions:secrets:set STRIPE_WEBHOOK_SECRET
-firebase functions:secrets:set STRIPE_PRICE_COZINHA
-firebase functions:secrets:set STRIPE_PRICE_CASA
-firebase functions:secrets:set STRIPE_PRICE_REDE
-```
-
-Depois do deploy para produção, você pode editar via:
-```bash
-firebase functions:secrets:set STRIPE_SECRET_KEY --project tanocaixa
-```
-
-#### 3. Registrar o Webhook
-
-Após fazer `firebase deploy --only functions`, copie a URL de `stripeWebhook`:
-```
-https://us-central1-tanocaixa.cloudfunctions.net/stripeWebhook
-```
-
-Dashboard → Developers → Webhooks → **Add endpoint** →
-- URL: `https://us-central1-tanocaixa.cloudfunctions.net/stripeWebhook`
-- Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`
-- Copie o **Signing secret** (começa com `whsec_`) e salve como `STRIPE_WEBHOOK_SECRET`
-
-#### 4. Configurar o Customer Portal
-
-Dashboard → Settings → Billing Portal → **Activate portal**
-- Selecione que clientes podem fazer upgrade/downgrade, cancelar, atualizar
-  pagamento, ver invoices.
-- Use as configurações padrão ou customize com seu branding.
-
-#### 5. Completar onboarding da conta
-
-Dashboard → Settings → Account (abas) → **Business profile** →
-- Product description: "SaaS de gestão financeira para restaurantes"
-- Support phone: seu número
-- Support URL: seu site
-- Aceite os termos legais.
-
-Sem isso, `charges_enabled` fica `false` e cobranças reais não funcionam.
-
-#### 6. Deploy
-
-```bash
-cd functions
-npm install
-firebase deploy --only functions
-```
-
-### Frontend
-
-A página `/painel/assinatura` mostra os 3 planos. Ao clicar "Contratar", chama
-`criarCheckoutAssinatura` que retorna uma URL Stripe Checkout — o cliente é
-redirecionado para `checkout.stripe.com` (hosted, feito pelo Stripe).
-
-### Notas
-
-- Em **modo test**, use cartões como `4242 4242 4242 4242` para testar.
-- Em **modo live**, ative a chave de live (`sk_live_xxx`) antes de ir para
-  produção; Stripe cobra 2.9% + R$ 0,30 por transação + % de tax/pix.
-- **Tax**: `automatic_tax: { enabled: true }` no checkout — Stripe calcula
-  impostos conforme localização e tipo de serviço. NF-e/NFS-e é externa.
-- **Reconciliação**: webhook grava `restaurants/{id}/faturamento/assinatura`
-  com status, plano, `customerId`, `subscriptionId` — sincroniza em tempo
-  real.
-- **Invoicing**: Stripe emite invoice automaticamente em cada ciclo (grava em
-  `invoice.paid` webhook).
-- **Portal**: `portalAssinatura` abre `billing.stripe.com` — cliente gerencia
-  upgrade/downgrade/cancelamento/pagamento. Depende da config do portal estar
-  ativa (passo 4).
+1. Segredos: `firebase functions:secrets:set ASAAS_API_KEY --project tanocaixa` (chave de
+   **sandbox** `$aact_hmlg_…` aponta sozinha para o sandbox; chave de produção, para produção) e
+   `ASAAS_WEBHOOK_TOKEN` (string aleatória de 32+ caracteres; ler com
+   `firebase functions:secrets:access ASAAS_WEBHOOK_TOKEN --project tanocaixa`).
+2. `firebase deploy --only functions:criarCheckoutAsaas,functions:faturaAsaas,functions:cancelarAssinaturaAsaas,functions:asaasWebhook,functions:abrirLojaExtra,functions:comecarTeste`
+3. Asaas → Integrações → Webhooks: URL `https://us-central1-tanocaixa.cloudfunctions.net/asaasWebhook`
+   (ou `/api/asaas-webhook` pelo Hosting), **Token de autenticação** = `ASAAS_WEBHOOK_TOKEN`,
+   eventos de **cobranças** e de **assinaturas**. Sandbox e produção têm webhooks separados.
+4. Eventos tratados: `PAYMENT_CONFIRMED`/`PAYMENT_RECEIVED` → ativa; `PAYMENT_OVERDUE`,
+   `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, `PAYMENT_REFUNDED`, `PAYMENT_CHARGEBACK_REQUESTED` →
+   pagamento falhou; `SUBSCRIPTION_DELETED`/`INACTIVATED` → cancelada. Os demais são ignorados.
+   Eventos repetidos (entrega "pelo menos uma vez") são descartados por `asaasEventos/{hash do id}`.
+5. O Asaas não tem portal do cliente: `faturaAsaas` devolve o link da fatura (ver, pagar,
+   comprovante) e `cancelarAssinaturaAsaas` cancela.
 
 ## Avisos no WhatsApp (Green-API)
 
@@ -233,6 +157,53 @@ no Resend. Se o Resend falhar, o cadeado é liberado (não há retry automático
 Segredo (nunca no código): `firebase functions:secrets:set RESEND_API_KEY`
 
 Teste sem rede: `cd functions && npm test` (fetch e Firestore simulados).
+
+## E-mails pelo Resend: contatos, fim do teste e cobrança (`src/email/`)
+
+Todo e-mail sai pelo Resend, do domínio `tanocaixa.com`. O Firebase Auth não envia e-mail.
+
+| Função | Quando roda | O que faz |
+| --- | --- | --- |
+| `contatoResendUsuario` / `Membro` / `Loja` / `Assinatura` | Escrita em `users/{uid}`, `restaurants/{rid}/membros/{uid}`, `restaurants/{rid}` (memberUids), `assinaturas/{rid}` | Atualiza o contato da pessoa no Resend: propriedades e segmentos `TNC · …` |
+| `conferirContatosResend` | Todo dia, 6h (Brasília) | Passa por todos os usuários (pega teste vencido e dias sem lançar). A 1ª execução é a carga inicial. |
+| `lembretesFimDoTeste` | Todo dia, 9h (Brasília) | D-7, D-2, D-0 e D+1 do fim do teste, só pro dono de loja sem assinatura (isentas e demos ficam de fora) |
+| `asaasWebhook` | Eventos do Asaas | Além do status: e-mail de assinatura ativa (1ª fatura paga), fatura em aberto (vencida ou cartão recusado) e cancelamento |
+
+Regras puras e testadas em `contato.ts`, `lembretesTeste.ts` e `cobranca.ts`. O Firestore guarda
+`contatos_resend/{uid}` (id do contato e impressão da última sincronização, que serve para não chamar a API à toa)
+e `emails_enviados/{chave}` (cadeado de envio único). As duas coleções são só do servidor.
+
+Chaves (params; o padrão é seguro, então publicar não manda nada para cliente):
+
+| Param | Padrão | Valores |
+| --- | --- | --- |
+| `EMAILS_MODO` | `teste` | `desligado`: não envia. `teste`: tudo vai para `EMAIL_TESTE_PARA`, com o destino real no assunto. `ativo`: envia para quem deve receber. |
+| `EMAIL_TESTE_PARA` | `ola@tanocaixa.com` | Caixa que recebe os testes |
+| `SINCRONIZAR_CONTATOS` | `false` | `true` liga a sincronização com o Resend (cria os segmentos e as propriedades na 1ª vez) |
+
+Para mudar: crie `functions/.env.tanocaixa` (fica fora do git) com, por exemplo,
+`EMAILS_MODO=ativo` e `SINCRONIZAR_CONTATOS=true`, e publique de novo.
+Carga inicial dos contatos: depois de ligar `SINCRONIZAR_CONTATOS`, rode o job uma vez:
+`gcloud scheduler jobs run firebase-schedule-conferirContatosResend-us-central1 --location us-central1 --project tanocaixa`.
+
+Os links dos e-mails abrem `tanocaixa.com/painel/assinatura?assinar=1&loja={id}`, que chama
+`criarCheckoutAssinatura` sozinho (é o mesmo checkout do "Assinar plano"), e `?portal=1&loja={id}`, que abre o portal do Stripe.
+Faturas e comprovantes ficam no Asaas (botão "Ver fatura" na tela Assinatura).
+
+### Fases 2 a 4 (catálogo, acesso, convites, uso, recado)
+
+- **Catálogo** (`src/email/catalogo.ts`): os 39 e-mails num lugar só. Cada um vira um template `tnc-<id>` no Resend, editável no painel.
+  O envio vai pelo template e, se ele recusar, manda o mesmo texto montado no código.
+  Para criar ou atualizar os templates: `RESEND_API_KEY="$(gcloud secrets versions access latest --secret RESEND_API_KEY --project tanocaixa)" node scripts/emails-resend.mjs publicar`.
+  Para receber todos de amostra, com o segmento no assunto: `… node scripts/emails-resend.mjs teste voce@exemplo.com`.
+- **Acesso** (`enviarEmailDeAcesso`): senha, verificação e troca de e-mail pelo Resend, com o link em `tanocaixa.com/conta/acao`.
+  O Firebase Auth não envia mais nada. Limite de 3 pedidos por hora por e-mail. Saem mesmo no modo `teste`, porque a própria pessoa pediu.
+- **Convites** (`conviteEmailCriado`, `conviteEmailAceito`, `lembrarConvites` às 11h): só quando o convite tem e-mail. O campo é opcional em Ajustes › Equipe.
+- **Uso por papel** (`emailsDeUso`, 10h): sequência do papel principal, limite de 1 a cada 3 dias, pausa na última semana do teste e inatividade (7 e 21 dias).
+  Só a partir de `USO_A_PARTIR` (padrão `2026-12-07`).
+- **Recado de segunda** (`recadoDeSegunda`, 8h): a semana da loja (dono/gestão) ou da rede (franqueador).
+- **Descadastro** (`descadastrarEmail`): link assinado em `tanocaixa.com/emails`. As preferências ficam em `users/{uid}.emails`
+  (dicas e recado ligados por padrão; novidades só com aceite) e aparecem em Ajustes › E-mails que recebo.
 
 ## Publicar pela nuvem
 

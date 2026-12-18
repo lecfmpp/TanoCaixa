@@ -279,13 +279,11 @@ export const ifoodWebhook = onRequest({ secrets: SEGREDOS }, async (req, res) =>
   res.status(202).send('ok')
 })
 
-/* -------------------------- Stripe (assinaturas) ------------------------- */
-export {
-  criarCheckoutAssinatura,
-  situacaoDaAssinatura,
-  portalAssinatura,
-  stripeWebhook,
-} from './stripe'
+/* ------------------------- Asaas (assinaturas) --------------------------- */
+export { situacaoDaAssinatura, criarCheckoutAsaas, faturaAsaas, cancelarAssinaturaAsaas, asaasWebhook, abrirLojaExtra } from './asaas'
+
+/* --------------- Teste de 14 dias (restaurante novo) ---------------- */
+export { comecarTeste } from './testeTrigger'
 
 /* ------------------- Gemini Vision (foto → lançamento) ------------------- */
 export { analisarFoto, perguntarEstoque } from './gemini'
@@ -308,3 +306,16 @@ export { capturarLead } from './leads'
 
 // Site do cliente: {sub}.tanocaixa.com.br + publicação pela tela Meu site.
 export { siteCliente, publicarSite, despublicarSite } from './site'
+
+/* ---------------- E-mail pelo Resend (contatos, teste, cobrança) ---------------- */
+export {
+  contatoResendUsuario,
+  contatoResendMembro,
+  contatoResendLoja,
+  contatoResendAssinatura,
+  conferirContatosResend,
+} from './email/contatoTriggers'
+export { lembretesFimDoTeste } from './email/lembretesTesteJob'
+export { emailsDeUso, recadoDeSegunda, descadastrarEmail, descadastrarUmClique } from './email/usoJobs'
+export { conviteEmailCriado, conviteEmailAceito, lembrarConvites } from './email/convitesEmail'
+export { enviarEmailDeAcesso } from './email/acesso'

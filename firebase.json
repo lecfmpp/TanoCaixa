@@ -11,9 +11,9 @@
       "trailingSlash": false,
       "rewrites": [
         {
-          "source": "/api/stripe-webhook",
+          "source": "/api/asaas-webhook",
           "function": {
-            "functionId": "stripeWebhook",
+            "functionId": "asaasWebhook",
             "region": "us-central1"
           }
         },
@@ -21,6 +21,13 @@
           "source": "/api/lead",
           "function": {
             "functionId": "capturarLead",
+            "region": "us-central1"
+          }
+        },
+        {
+          "source": "/api/descadastrar",
+          "function": {
+            "functionId": "descadastrarUmClique",
             "region": "us-central1"
           }
         },
@@ -50,6 +57,14 @@
         },
         {
           "source": "/painel/**",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/conta/acao",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/emails",
           "destination": "/index.html"
         }
       ],
