@@ -25,6 +25,11 @@ import { defineSecret } from 'firebase-functions/params'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { exigirDonoOuGestao } from './acesso'
 import { normalizarPapel } from './papel'
+import { emailDoEventoAsaas, montarEmailCobranca, type EmailCobranca } from './email/cobranca'
+import { donosDaLoja } from './email/donos'
+import { enviarUmaVez } from './email/enviarUmaVez'
+import { EMAIL_TESTE_PARA, modoAtual, RESEND_API_KEY } from './email/params'
+import { clienteResend } from './email/resend'
 import {
   baseUrlAsaas,
   cpfCnpjValido,
@@ -47,7 +52,6 @@ import { REMETENTE, RESPONDER_PARA } from './boasVindas'
 
 const ASAAS_API_KEY = defineSecret('ASAAS_API_KEY')
 const ASAAS_WEBHOOK_TOKEN = defineSecret('ASAAS_WEBHOOK_TOKEN')
-const RESEND_API_KEY = defineSecret('RESEND_API_KEY')
 
 /** Valor mensal em reais: R$ 149 + R$ 79 por loja extra. Preços em assinatura.ts (e na landing, src/data/preco.ts). */
 const valorMensal = (lojas: number) => totalMensalCentavos(lojas) / 100
@@ -406,8 +410,27 @@ async function restauranteDoEvento(corpo: Json): Promise<string | undefined> {
   return q.docs[0]?.id
 }
 
-/** Webhook do Asaas → grava o status em `assinaturas/{restauranteId}`. */
-export const asaasWebhook = onRequest({ secrets: [ASAAS_WEBHOOK_TOKEN] }, async (req, res) => {
+/** E-mail de cobrança pros donos da loja (uma vez por evento e por dono). Nunca derruba o webhook. */
+async function avisarDonos(rid: string, e: EmailCobranca) {
+  try {
+    const [loja, donos] = await Promise.all([db.doc(`restaurants/${rid}`).get(), donosDaLoja(db, rid)])
+    const lojaNome = (loja.data()?.nome as string | undefined) ?? 'sua loja'
+    const deps = { db, resend: clienteResend({ apiKey: RESEND_API_KEY.value() }), modo: modoAtual(), testePara: EMAIL_TESTE_PARA.value() }
+    for (const dono of donos) {
+      const email = montarEmailCobranca(e, { primeiroNome: dono.primeiroNome, lojaNome, rid })
+      const r = await enviarUmaVez(
+        { chave: `${e.chave}_${dono.uid}`, para: dono.email, email, tipo: `cobranca_${e.tipo}`, uid: dono.uid, restauranteId: rid },
+        deps,
+      )
+      console.log(`cobrança ${e.tipo} ${rid}/${dono.uid}: ${r}`)
+    }
+  } catch (erro) {
+    console.error(`e-mail de cobrança ${e.chave} (${rid}):`, erro instanceof Error ? erro.message : erro)
+  }
+}
+
+/** Webhook do Asaas → grava o status em `assinaturas/{restauranteId}` e avisa os donos por e-mail. */
+export const asaasWebhook = onRequest({ secrets: [ASAAS_WEBHOOK_TOKEN, RESEND_API_KEY] }, async (req, res) => {
   if (req.method !== 'POST') {
     res.status(405).send('Método não permitido')
     return
@@ -438,18 +461,24 @@ export const asaasWebhook = onRequest({ secrets: [ASAAS_WEBHOOK_TOKEN] }, async 
       const restauranteId = await restauranteDoEvento(corpo)
       if (restauranteId) {
         const assinaturaRef = db.doc(`assinaturas/${restauranteId}`)
-        const gravadoEm = (await assinaturaRef.get()).data()?.asaasEventoEm as number | undefined
+        const gravado = (await assinaturaRef.get()).data()
+        const gravadoEm = gravado?.asaasEventoEm as number | undefined
         const eventoEm = eventoAsaasEm(corpo.dateCreated as string | undefined)
-        if (eventoEhMaisNovo(eventoEm, gravadoEm)) {
+        const maisNovo = eventoEhMaisNovo(eventoEm, gravadoEm)
+        if (maisNovo) {
           const agora = new Date().toISOString()
+          const primeira = situacao === 'ativa' && !gravado?.primeiraFaturaPagaEm ? { primeiraFaturaPagaEm: agora } : {}
           await assinaturaRef.set(
-            { status: situacao, asaasEventoEm: eventoEm, atualizadoEm: agora, ...(situacao === 'ativa' ? { ultimaFaturaPagaEm: agora } : {}) },
+            { status: situacao, asaasEventoEm: eventoEm, atualizadoEm: agora, ...(situacao === 'ativa' ? { ultimaFaturaPagaEm: agora } : {}), ...primeira },
             { merge: true },
           )
           const redeId = (await assinaturaRef.get()).data()?.redeId as string | undefined
           if (situacao === 'ativa' && redeId) await adotarLojasDaRede(restauranteId, redeId, agora)
           await propagarParaExtras(restauranteId, situacao, agora)
         }
+        // Fatura em aberto só avisa se não chegou coisa mais nova (ex.: já pagou).
+        const email = emailDoEventoAsaas(evento, corpo, !!(gravado?.primeiraFaturaPagaEm ?? gravado?.ultimaFaturaPagaEm))
+        if (email && (email.tipo !== 'falhou' || maisNovo)) await avisarDonos(restauranteId, email)
       }
     }
 
