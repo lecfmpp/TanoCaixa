@@ -298,6 +298,9 @@ export { lembretesManha, lembretesNoite, lembretesWhatsappConfig, lembretesWhats
 /* ----------------------- E-mail de boas-vindas (Resend) ------------------- */
 export { boasVindas } from './boasVindasTrigger'
 
+/* ---------------- Usuário novo vai para o CRM do WiseFunnel ---------------- */
+export { crmUsuario } from './crmTrigger'
+
 /* ------------------ Despesa recorrente (se repete todo mês) ------------------ */
 export { repetirDespesasRecorrentes } from './recorrentesJob'
 

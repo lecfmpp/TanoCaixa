@@ -9,6 +9,8 @@
   "include": [
     "src/boasVindas.ts",
     "src/boasVindas.test.ts",
+    "src/crm.ts",
+    "src/crm.test.ts",
     "src/recorrentes.ts",
     "src/recorrentes.test.ts",
     "src/recorrentesDb.ts",
