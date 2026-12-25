@@ -4,10 +4,10 @@
  * licenciadas antes de publicar. O filtro é o que garante a consistência.
  * ------------------------------------------------------------------ */
 export const fotos = {
-  cristo: '/fotos/cristo-por-do-sol.png',
-  aerea: '/fotos/rio-aerea.png',
-  bondinho: '/fotos/bondinho.png',
-  selaron: '/fotos/selaron.png',
-  orla: '/fotos/orla.png',
-  porDoSol: '/fotos/por-do-sol.png',
+  cristo: '/fotos/cristo-por-do-sol.webp',
+  aerea: '/fotos/rio-aerea.webp',
+  bondinho: '/fotos/bondinho.webp',
+  selaron: '/fotos/selaron.webp',
+  orla: '/fotos/orla.webp',
+  porDoSol: '/fotos/por-do-sol.webp',
 } as const
