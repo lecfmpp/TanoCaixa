@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useSearchParams } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { Sidebar } from './Sidebar'
+import { AbasDeLojas } from './AbasDeLojas'
 import { BarraTeste } from '@/components/assinatura/BarraTeste'
 import { TravaAssinatura } from '@/components/assinatura/TravaAssinatura'
 import { Logo } from '@/components/ui/Logo'
@@ -91,6 +92,9 @@ export function AppShell() {
             {gaveta ? <X size={20} /> : <Menu size={20} />}
           </button>
         </header>
+
+        {/* Topo no desktop: as lojas que a pessoa pode abrir, uma aba cada */}
+        <AbasDeLojas />
 
         <main className={cn('scroll-fina flex-1 overflow-y-auto', 'px-5 py-5 tab:px-7 tab:py-6')}>
           <div className="mx-auto max-w-[1180px]">
