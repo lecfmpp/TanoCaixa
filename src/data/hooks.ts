@@ -5,7 +5,8 @@ import { arrayRemove, doc, deleteDoc, getDoc, updateDoc } from 'firebase/firesto
 import { db } from '@/lib/firebase'
 import { getRestaurante, setRestaurante, repo } from './repo'
 import { dividirEmParcelas, type ParcelaEntrada } from './parcelas'
-import { getRede, getRedeDoDono, criarRede, abrirLoja, type LojaDaRede, type RedeDoc } from './rede'
+import { getRede, getRedeDoDono, criarRede, abrirLoja, type LojaDaRede } from './rede'
+import { acessoDaAssinatura, diasDeTeste, getAssinatura, type Acesso } from './planos'
 import { convidarGestor, emailValido } from './assinatura'
 import { getPlanoMes, salvarPlanoMes, nomeDoMesAtual, type PlanoMesDoc } from './planoMes'
 import {
@@ -57,6 +58,22 @@ export function useTenant() {
   const { sessao } = useAuth()
   const loja = useLojaAtiva()
   return loja ?? sessao?.tenantId ?? DEMO_TENANT
+}
+
+/** Assinatura da loja aberta: paga, no teste de 14 dias ou com o teste vencido. A demonstração conta como paga. */
+export function usePlano() {
+  const t = useTenant()
+  const { sessao } = useAuth()
+  const demo = !!sessao?.demo || t.startsWith('demo-')
+  const q = useQuery({ queryKey: [t, 'assinatura'], queryFn: () => getAssinatura(t), enabled: !demo })
+  const acesso: Acesso = demo ? 'pago' : acessoDaAssinatura(q.data)
+  return {
+    acesso,
+    pago: acesso === 'pago',
+    diasDeTeste: demo ? null : diasDeTeste(q.data),
+    assinatura: q.data ?? null,
+    carregando: !demo && q.isLoading,
+  }
 }
 
 /** Tenant do login, ignorando a troca de loja. Usado pela própria rede. */
@@ -234,25 +251,22 @@ export function useCriarRede() {
   })
 }
 
-/** Abre uma loja nova dentro da rede. */
+/** Abre uma loja nova dentro da rede (loja extra do Pro, cobrada na assinatura do Asaas). */
 export function useAbrirLoja() {
   const { sessao } = useAuth()
   const rede = useRede()
+  const t = useTenant()
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (p: { nome: string; bairro: string; cidade: string; gestorEmail?: string }) => {
       if (!sessao || !rede.data) throw new Error('sem rede')
       const loja = await abrirLoja({
-        rede: rede.data,
-        uid: sessao.usuario.id,
+        restauranteId: t,
         nome: p.nome,
         bairro: p.bairro,
         cidade: p.cidade || 'Rio de Janeiro',
         // Loja própria da rede: franqueada quando a rede é franquia.
         tipoNegocio: rede.data.tipo === 'franquia' ? 'franqueada' : 'multi_loja',
-        aliquotaImposto: 0.06,
-        // Loja nova começa sem meta; o dono define no Plano do mês.
-        metaFaturamento: 0,
       })
       // Gestor da loja: convite por e-mail. Se não sair, devolve o link pro dono mandar.
       let convite: { url?: string; enviado: boolean } | null = null
@@ -268,7 +282,7 @@ export function useAbrirLoja() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['rede'] })
-      qc.invalidateQueries({ queryKey: ['assinatura'] })
+      qc.invalidateQueries({ queryKey: [t, 'assinatura'] })
     },
   })
 }
@@ -1688,19 +1702,10 @@ export interface RespostasOnboarding {
   fundoPromocao: number
   /** E-mail de quem gerencia esta loja (opcional — o dono pode ser o gestor). */
   gestorEmail: string
-  /** Outras lojas da rede, cadastradas já no onboarding (ou depois, em Rede). */
-  outrasLojas: LojaNova[]
-}
-
-export interface LojaNova {
-  nome: string
-  bairro: string
-  gestorEmail: string
 }
 
 /** O que o onboarding conseguiu fazer além de gravar o restaurante. */
 export interface ResultadoOnboarding {
-  lojasCriadas: number
   /** Convites de gestor que não saíram por e-mail: o link vai pro dono mandar. */
   convitesSemEmail: { loja: string; email: string; url?: string }[]
 }
@@ -1712,7 +1717,7 @@ export function usePersistirOnboarding() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (r: RespostasOnboarding): Promise<ResultadoOnboarding> => {
-      const resultado: ResultadoOnboarding = { lojasCriadas: 0, convitesSemEmail: [] }
+      const resultado: ResultadoOnboarding = { convitesSemEmail: [] }
       await setRestaurante(t, {
         nome: r.nome || 'Meu restaurante',
         bairro: r.bairro,
@@ -1740,7 +1745,7 @@ export function usePersistirOnboarding() {
       const convites: { restauranteId: string; loja: string; email: string }[] = []
       if (emailValido(r.gestorEmail)) convites.push({ restauranteId: t, loja: r.nome || 'sua loja', email: r.gestorEmail })
       if (temRede(r.tipoNegocio) && sessao && !sessao.demo) {
-        let rede: RedeDoc = await criarRede({
+        await criarRede({
           uid: sessao.usuario.id,
           nome: r.nomeRede || r.nome || 'Minha rede',
           tipo: r.tipoNegocio === 'franqueadora' ? 'franquia' : 'multi_loja',
@@ -1751,21 +1756,6 @@ export function usePersistirOnboarding() {
             cidade: 'Rio de Janeiro',
           },
         })
-        for (const l of r.outrasLojas.filter((x) => x.nome.trim())) {
-          const loja = await abrirLoja({
-            rede,
-            uid: sessao.usuario.id,
-            nome: l.nome.trim(),
-            bairro: l.bairro.trim(),
-            cidade: 'Rio de Janeiro',
-            tipoNegocio: rede.tipo === 'franquia' ? 'franqueada' : 'multi_loja',
-            aliquotaImposto: 0.06,
-            metaFaturamento: 0,
-          })
-          rede = { ...rede, lojas: [...rede.lojas, loja] }
-          resultado.lojasCriadas++
-          if (emailValido(l.gestorEmail)) convites.push({ restauranteId: loja.restauranteId, loja: loja.nome, email: l.gestorEmail })
-        }
       }
       // Convite que falha não segura o onboarding: o dono reenvia em Rede/Ajustes.
       for (const c of convites) {

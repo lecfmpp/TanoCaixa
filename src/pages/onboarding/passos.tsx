@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { Check, Plus, X } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { TituloPasso, CampoTexto, Rotulo } from './ui'
 import { Chip } from '@/components/ui/Chip'
 import { ImportarCSV } from '@/components/importar/ImportarCSV'
 import { CONFIGS_IMPORT, type TipoImport } from '@/data/importar'
-import type { LojaNova, RespostasOnboarding } from '@/data/hooks'
-import { DIAS_TESTE, emailValido } from '@/data/assinatura'
-import { PRECO_EXPANSAO, PRECO_LOJA, totalMensal } from '@/data/preco'
-import { cn } from '@/lib/cn'
+import type { RespostasOnboarding } from '@/data/hooks'
+import { emailValido } from '@/data/assinatura'
+import { DIAS_TESTE, PRECO_LOJA, PRECO_LOJA_EXTRA } from '@/data/preco'
 import { TIPOS_NEGOCIO, temRede } from '@/types'
 import { CampoLogo } from '@/components/ajustes/CampoLogo'
 
@@ -100,8 +99,6 @@ export function PassoRestaurante({ r, upd }: { r: RespostasOnboarding; upd: Upd 
 
 /* -------------------------------- Lojas -------------------------------- */
 
-const LOJA_VAZIA: LojaNova = { nome: '', bairro: '', gestorEmail: '' }
-
 function CampoGestor({ rotulo, valor, aoMudar, dica }: { rotulo: string; valor: string; aoMudar: (v: string) => void; dica?: string }) {
   const invalido = valor.trim() !== '' && !emailValido(valor)
   return (
@@ -116,67 +113,26 @@ function CampoGestor({ rotulo, valor, aoMudar, dica }: { rotulo: string; valor: 
   )
 }
 
-/** Várias lojas: a desta conta + as outras, cada uma com o e-mail do seu gestor. */
+/** Várias lojas: o gestor desta loja agora; as outras abrem em Rede, com o Pro assinado. */
 function SuasLojas({ r, upd }: { r: RespostasOnboarding; upd: Upd }) {
-  const mudar = (i: number, patch: Partial<LojaNova>) =>
-    upd({ outrasLojas: r.outrasLojas.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
-  const total = 1 + r.outrasLojas.filter((l) => l.nome.trim()).length
   return (
     <div>
       <Rotulo>Suas lojas</Rotulo>
       <p className="-mt-1 mb-3 text-xs text-tinta-4">
         Você vê todas e troca de uma pra outra no topo do painel. Cada gestor recebe um convite por e-mail e vê só a loja
-        dele. Pode cadastrar agora ou depois, em Rede.
+        dele.
       </p>
-      <div className="flex flex-col gap-2.5">
-        <div className="rounded-campo border border-[rgba(46,95,115,0.14)] bg-superficie p-3.5">
-          <div className="mb-2.5 flex items-center gap-2 text-sm font-bold text-tinta">
-            <span className="grid h-5 w-5 place-items-center rounded-full bg-mar text-[11px] text-creme">1</span>
-            {r.nome.trim() || 'Esta loja'}
-            <span className="text-xs font-medium text-tinta-4">· {r.bairro.trim() || 'a do cadastro'}</span>
-          </div>
-          <CampoGestor rotulo="E-mail do gestor · opcional" valor={r.gestorEmail} aoMudar={(v) => upd({ gestorEmail: v })} dica="Em branco = você mesmo gerencia." />
+      <div className="rounded-campo border border-[rgba(46,95,115,0.14)] bg-superficie p-3.5">
+        <div className="mb-2.5 flex items-center gap-2 text-sm font-bold text-tinta">
+          <span className="grid h-5 w-5 place-items-center rounded-full bg-mar text-[11px] text-creme">1</span>
+          {r.nome.trim() || 'Esta loja'}
+          <span className="text-xs font-medium text-tinta-4">· {r.bairro.trim() || 'a do cadastro'}</span>
         </div>
-
-        {r.outrasLojas.map((l, i) => (
-          <div key={i} className="rounded-campo border border-[rgba(46,95,115,0.14)] bg-superficie p-3.5">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="flex items-center gap-2 text-sm font-bold text-tinta">
-                <span className="grid h-5 w-5 place-items-center rounded-full bg-mar text-[11px] text-creme">{i + 2}</span>
-                Loja {i + 2}
-              </span>
-              <button
-                type="button"
-                onClick={() => upd({ outrasLojas: r.outrasLojas.filter((_, j) => j !== i) })}
-                className="grid h-7 w-7 place-items-center rounded-botao text-tinta-4 hover:bg-preenchimento hover:text-tinta"
-                aria-label={`Tirar a loja ${i + 2}`}
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-3">
-                <CampoTexto rotulo="Nome da loja" placeholder="Ex: Tijuca" value={l.nome} onChange={(e) => mudar(i, { nome: e.target.value })} />
-                <CampoTexto rotulo="Bairro" placeholder="Onde fica" value={l.bairro} onChange={(e) => mudar(i, { bairro: e.target.value })} />
-              </div>
-              <CampoGestor rotulo="E-mail do gestor · opcional" valor={l.gestorEmail} aoMudar={(v) => mudar(i, { gestorEmail: v })} />
-            </div>
-          </div>
-        ))}
-
-        <button
-          type="button"
-          onClick={() => upd({ outrasLojas: [...r.outrasLojas, { ...LOJA_VAZIA }] })}
-          className={cn(
-            'flex items-center justify-center gap-2 rounded-campo border border-dashed border-mar/40 px-4 py-3 text-sm font-bold text-mar transition hover:border-mar hover:bg-mar/5',
-          )}
-        >
-          <Plus size={16} /> Adicionar outra loja
-        </button>
+        <CampoGestor rotulo="E-mail do gestor · opcional" valor={r.gestorEmail} aoMudar={(v) => upd({ gestorEmail: v })} dica="Em branco = você mesmo gerencia." />
       </div>
       <p className="mt-2.5 text-xs text-tinta-4">
-        {DIAS_TESTE} dias grátis. Depois, Pro R$ {PRECO_LOJA}/mês com 1 loja + Expansão R$ {PRECO_EXPANSAO}/mês por loja a
-        mais — com {total} {total === 1 ? 'loja' : 'lojas'}, R$ {totalMensal(total).toLocaleString('pt-BR')}/mês.
+        O teste de {DIAS_TESTE} dias vale pra esta loja. As outras você abre em Rede, com o Pro assinado: R$ {PRECO_LOJA}/mês
+        a primeira e + R$ {PRECO_LOJA_EXTRA}/mês cada loja a mais.
       </p>
     </div>
   )
@@ -188,13 +144,11 @@ const TIPOS_IMPORT: TipoImport[] = ['produtos', 'despesas', 'estoque']
 
 export function PassoPronto({ r }: { r: RespostasOnboarding }) {
   const [tipoImp, setTipoImp] = useState<TipoImport>('produtos')
-  const outras = temRede(r.tipoNegocio) ? r.outrasLojas.filter((l) => l.nome.trim()) : []
-  const gestores = [r.gestorEmail, ...outras.map((l) => l.gestorEmail)].filter(emailValido).length
+  const gestores = emailValido(r.gestorEmail) ? 1 : 0
   const feitos = [
     r.nome.trim() ? `${r.nome.trim()} cadastrado` : 'Restaurante cadastrado',
     TIPOS_NEGOCIO.find((t) => t.id === r.tipoNegocio)?.nome,
-    outras.length ? `${outras.length + 1} lojas cadastradas` : null,
-    gestores ? `${gestores} ${gestores === 1 ? 'gestor recebe' : 'gestores recebem'} o convite por e-mail` : null,
+    gestores ? 'O gestor recebe o convite por e-mail' : null,
   ].filter((f): f is string => !!f)
   return (
     <div>

@@ -280,15 +280,8 @@ export const ifoodWebhook = onRequest({ secrets: SEGREDOS }, async (req, res) =>
 })
 
 /* ------------------------- Asaas (assinaturas) --------------------------- */
-export {
-  situacaoDaAssinatura,
-  statusAssinatura,
-  criarCheckoutAsaas,
-  faturaAsaas,
-  cancelarAssinaturaAsaas,
-  asaasWebhook,
-  lojasDaRedeNaAssinatura,
-} from './asaas'
+export { situacaoDaAssinatura, criarCheckoutAsaas, faturaAsaas, cancelarAssinaturaAsaas, asaasWebhook, abrirLojaExtra } from './asaas'
+export { pedirPagamentoAoResponsavel, verPedidoPagamento, pagarPorPedido } from './asaas'
 
 /* --------------- Teste de 14 dias (restaurante novo) ---------------- */
 export { comecarTeste } from './testeTrigger'
@@ -306,6 +299,9 @@ export { lembretesManha, lembretesNoite, lembretesWhatsappConfig, lembretesWhats
 /* ----------------------- E-mail de boas-vindas (Resend) ------------------- */
 export { boasVindas } from './boasVindasTrigger'
 
+/* ---------------- Usuário novo vai para o CRM do WiseFunnel ---------------- */
+export { crmUsuario } from './crmTrigger'
+
 /* ------------------ Despesa recorrente (se repete todo mês) ------------------ */
 export { repetirDespesasRecorrentes } from './recorrentesJob'
 
@@ -314,3 +310,16 @@ export { capturarLead } from './leads'
 
 // Site do cliente: {sub}.tanocaixa.com.br + publicação pela tela Meu site.
 export { siteCliente, publicarSite, despublicarSite } from './site'
+
+/* ---------------- E-mail pelo Resend (contatos, teste, cobrança) ---------------- */
+export {
+  contatoResendUsuario,
+  contatoResendMembro,
+  contatoResendLoja,
+  contatoResendAssinatura,
+  conferirContatosResend,
+} from './email/contatoTriggers'
+export { lembretesFimDoTeste } from './email/lembretesTesteJob'
+export { emailsDeUso, recadoDeSegunda, descadastrarEmail, descadastrarUmClique } from './email/usoJobs'
+export { conviteEmailCriado, conviteEmailAceito, lembrarConvites } from './email/convitesEmail'
+export { enviarEmailDeAcesso } from './email/acesso'

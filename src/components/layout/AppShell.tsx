@@ -3,10 +3,13 @@ import { Outlet, useSearchParams } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { AbasDeLojas } from './AbasDeLojas'
-import { BarraPlano } from '@/components/assinatura/BarraPlano'
+import { BarraTeste } from '@/components/assinatura/BarraTeste'
+import { TravaAssinatura } from '@/components/assinatura/TravaAssinatura'
 import { Logo } from '@/components/ui/Logo'
 import { cn } from '@/lib/cn'
-import { usePlanoContas } from '@/data/hooks'
+import { useLojasAcessiveis, usePlanoContas, useTenant } from '@/data/hooks'
+import { definirLojaAtiva } from '@/data/lojaAtiva'
+import { useAuth } from '@/auth/AuthContext'
 import { useVigiaAcesso } from '@/auth/vigiaAcesso'
 import { useMesRef } from '@/ui/periodo'
 import { useUI, type TipoGaveta } from '@/ui/UIProvider'
@@ -41,8 +44,21 @@ export function AppShell() {
     setBusca(resto, { replace: true })
   }, [acao, abrirGaveta, busca, setBusca])
 
+  // Link de e-mail com ?loja={id}: abre o painel daquela loja (só se a pessoa tem acesso a ela).
+  const { sessao } = useAuth()
+  const tenant = useTenant()
+  const acessiveis = useLojasAcessiveis()
+  const lojaDoLink = busca.get('loja')
+  useEffect(() => {
+    if (!sessao || sessao.demo || !lojaDoLink || lojaDoLink === tenant) return
+    if (lojaDoLink !== sessao.tenantId && !acessiveis.some((l) => l.restauranteId === lojaDoLink)) return
+    definirLojaAtiva(lojaDoLink === sessao.tenantId ? null : lojaDoLink)
+  }, [sessao, lojaDoLink, tenant, acessiveis])
+
   return (
     <div className="flex h-dvh overflow-hidden bg-fundo-app">
+      {/* Teste acabou e a loja não assinou: trava o painel com o modal de ativar o plano */}
+      <TravaAssinatura />
       {/* Sidebar fixa no desktop */}
       <div className="hidden tab:block">
         <Sidebar />
@@ -62,8 +78,8 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Aviso do teste grátis pro dono, acima de tudo. Teste vencido não trava: a barra só avisa. */}
-        <BarraPlano />
+        {/* Aviso do teste grátis pro dono, acima de tudo */}
+        <BarraTeste />
 
         {/* Topo só no mobile/tablet */}
         <header className="flex items-center justify-between border-b border-divisoria bg-superficie px-4 py-3 tab:hidden">

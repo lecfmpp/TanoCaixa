@@ -5,7 +5,7 @@ import { Logo } from '@/components/ui/Logo'
 import { useAuth } from '@/auth/AuthContext'
 import { fotos } from '@/lib/fotos'
 import { SeloEmBreve } from '@/components/ui/SeloEmBreve'
-import { DESCONTO_LOJA, PRECO_EXPANSAO, PRECO_LOJA, PRECO_LOJA_CHEIO } from '@/data/preco'
+import { DESCONTO_LOJA, PRECO_LOJA_EXTRA, PRECO_LOJA, PRECO_LOJA_CHEIO } from '@/data/preco'
 import { cn } from '@/lib/cn'
 
 /** Demonstração publicada no canal do YouTube (é a mesma que toca no hero). */
@@ -470,7 +470,7 @@ function Preco() {
           </div>
           <div className="mt-4 rounded-botao border border-white/15 bg-white/8 px-3.5 py-2.5 text-sm">
             <span className="font-bold">Expansão</span> <span className="text-creme/70">· opcional</span>
-            <div className="text-creme/80">+ R$ {PRECO_EXPANSAO}/mês por loja a mais.</div>
+            <div className="text-creme/80">+ R$ {PRECO_LOJA_EXTRA}/mês por loja a mais.</div>
           </div>
           <p className="mt-2 text-xs text-creme/70">Preço de lançamento. Quem assina agora trava esse valor.</p>
           <Link to="/criar" className="mt-auto rounded-botao bg-sol px-4 py-3 text-center text-sm font-bold text-noite transition hover:brightness-95" style={{ marginTop: 28 }}>Testar 14 dias de graça</Link>

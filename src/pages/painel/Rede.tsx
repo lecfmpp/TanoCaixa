@@ -10,15 +10,16 @@ import { brl, brlInteiro } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { useUI } from '@/ui/UIProvider'
 import { useNavigate } from 'react-router-dom'
-import { useRede, useContextosDaRede, useCriarRede, useAbrirLoja, useRestaurante, useTenantDoLogin } from '@/data/hooks'
+import { useRede, useContextosDaRede, useCriarRede, useAbrirLoja, usePlano, useRestaurante, useTenantDoLogin } from '@/data/hooks'
+import { AvisoPro } from '@/components/ui/SeloPro'
+import { ehErroDePlano } from '@/data/planos'
+import { PRECO_LOJA_EXTRA } from '@/data/preco'
 import { definirLojaAtiva } from '@/data/lojaAtiva'
 import { dreDoMes } from '@/data/derive'
 import { GRUPO } from '@/data/planoContas'
 import type { LojaComContexto } from '@/data/hooks'
 import { MES_REF } from '@/data/derive'
 import { nomeDoMes } from '@/data/planoMes'
-import { emailValido } from '@/data/assinatura'
-import { PRECO_EXPANSAO } from '@/data/preco'
 
 export function Rede() {
   const rede = useRede()
@@ -121,6 +122,7 @@ function PainelDaRede({
       <Secoes>
       {/* Comparativo loja a loja */}
       <Secao
+        id="lojas"
         titulo="Loja a loja"
         abertaPorPadrao
         resumo={`${lojas.length} loja${lojas.length === 1 ? '' : 's'}`}
@@ -239,42 +241,51 @@ function PainelDaRede({
 
 export function FormAbrirLoja({ aoFechar }: { aoFechar: () => void }) {
   const abrir = useAbrirLoja()
+  const { pago } = usePlano()
   const { adicionarToast } = useUI()
   const [nome, setNome] = useState('')
   const [bairro, setBairro] = useState('')
-  const [gestor, setGestor] = useState('')
-  const gestorInvalido = gestor.trim() !== '' && !emailValido(gestor)
 
   async function confirmar() {
-    if (!nome.trim() || gestorInvalido) return
-    const { convite } = await abrir.mutateAsync({ nome: nome.trim(), bairro: bairro.trim(), cidade: 'Rio de Janeiro', gestorEmail: gestor })
-    adicionarToast({
-      tipo: convite && !convite.enviado ? 'atencao' : 'sucesso',
-      titulo: 'Loja aberta',
-      texto: !convite
-        ? `${nome} já entrou na rede. A assinatura passa a contar mais uma loja.`
-        : convite.enviado
-          ? `Convite enviado para ${gestor.trim()}. A assinatura passa a contar mais uma loja.`
-          : `${nome} já entrou na rede, mas o e-mail do gestor não saiu.${convite.url ? ` Mande este link: ${convite.url}` : ''}`,
-    })
+    if (!nome.trim()) return
+    try {
+      await abrir.mutateAsync({ nome: nome.trim(), bairro: bairro.trim(), cidade: 'Rio de Janeiro' })
+    } catch (e) {
+      adicionarToast({
+        tipo: 'erro',
+        titulo: ehErroDePlano(e) ? 'Loja extra precisa do Pro assinado' : 'A loja não foi aberta',
+        // A function já responde em português (cartão recusado, plano…).
+        texto: (e instanceof Error && e.message) || 'Tente de novo em instantes.',
+      })
+      return
+    }
+    adicionarToast({ tipo: 'sucesso', titulo: 'Loja aberta', texto: `${nome} já entrou no consolidado da rede. + R$ ${PRECO_LOJA_EXTRA}/mês na assinatura.` })
     setNome('')
     setBairro('')
-    setGestor('')
     aoFechar()
   }
 
+  if (!pago) {
+    return (
+      <AvisoPro
+        className="m-4"
+        titulo="Loja extra"
+        texto={`O teste vale pra uma loja. Com o Pro assinado, cada loja a mais da rede sai por + R$ ${PRECO_LOJA_EXTRA}/mês, na mesma assinatura.`}
+      />
+    )
+  }
+
   return (
-    <div className="flex flex-col gap-3 border-t border-divisoria bg-preenchimento/30 px-4 py-4">
+    <div className="border-t border-divisoria bg-preenchimento/30 px-4 py-4">
       <div className="flex flex-col gap-3 cel:flex-row cel:items-end">
         <div className="flex-1"><Campo rotulo="Nome da loja" placeholder="Zaatar Tijuca" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
         <div className="flex-1"><Campo rotulo="Bairro" placeholder="Tijuca" value={bairro} onChange={(e) => setBairro(e.target.value)} /></div>
-        <div className="flex-1"><Campo rotulo="E-mail do gestor · opcional" type="email" placeholder="gerente@email.com" value={gestor} destaque={gestorInvalido} onChange={(e) => setGestor(e.target.value)} /></div>
-        <Button variante="primario" onClick={confirmar} disabled={abrir.isPending || !nome.trim() || gestorInvalido}>
-          {abrir.isPending ? 'Abrindo…' : 'Abrir'}
+        <Button variante="primario" onClick={confirmar} disabled={abrir.isPending || !nome.trim()}>
+          {abrir.isPending ? 'Cobrando e abrindo…' : `Abrir por + R$ ${PRECO_LOJA_EXTRA}/mês`}
         </Button>
       </div>
-      <p className="text-xs text-tinta-4">
-        O gestor recebe um convite por e-mail e vê só esta loja. A loja entra na Expansão da assinatura (R$ {PRECO_EXPANSAO}/mês por loja a mais).
+      <p className="mt-2 text-xs text-tinta-4">
+        Cada loja extra soma R$ {PRECO_LOJA_EXTRA}/mês na sua assinatura. A parte deste mês é cobrada agora, no cartão da assinatura.
       </p>
     </div>
   )

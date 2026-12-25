@@ -26,7 +26,6 @@ const RESPOSTAS_DEMO: RespostasOnboarding = {
   royalties: 0,
   fundoPromocao: 0,
   gestorEmail: '',
-  outrasLojas: [],
 }
 
 /** Semeia o onboarding com o que a pessoa já digitou no cadastro (nome do

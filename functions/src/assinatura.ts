@@ -6,6 +6,47 @@ import { timingSafeEqual } from 'node:crypto'
 /** Situação guardada em `assinaturas/{restauranteId}`. */
 export type Situacao = 'ativa' | 'pagamento_falhou' | 'pendente' | 'cancelada' | 'teste'
 
+/** Teste: 14 dias com tudo liberado pra 1 loja. Loja extra só com o Pro pago. */
+export const DIAS_TESTE = 14
+
+/** R$ 149,00 a primeira loja e R$ 79,00 cada loja extra da rede, por mês.
+ * Mudou o preço? Mude aqui e em src/data/preco.ts (landing e página de assinatura). */
+export const PRECO_LOJA_CENTAVOS = 14900
+export const PRECO_LOJA_EXTRA_CENTAVOS = 7900
+export const MAX_LOJAS = 50
+
+/** Pago, no teste ou com o teste vencido. Vencido não trava nada: o app só avisa pra assinar. */
+export type Acesso = 'pago' | 'teste' | 'vencido'
+
+/** Assinatura ativa é paga. Pagamento que falhou segue pago enquanto a fatura do Asaas está em aberto
+ * (o Asaas cancela se a assinatura for removida). */
+export function estaPago(s: string | undefined): boolean {
+  return s === 'ativa' || s === 'pagamento_falhou'
+}
+
+/** O fim do teste vale com o piso de FIM_DO_TESTE (ver fimDoTesteDaConta), igual à barra do painel. */
+export function acessoDaAssinatura(status: string | undefined, testeAte: string | undefined, agora: Date): Acesso {
+  if (estaPago(status)) return 'pago'
+  return Date.parse(fimDoTesteDaConta(testeAte)) > agora.getTime() ? 'teste' : 'vencido'
+}
+
+/** Fim do teste (ISO), DIAS_TESTE dias depois de `desde`. */
+export function fimDoTeste(desde: Date): string {
+  return new Date(desde.getTime() + DIAS_TESTE * 24 * 3600 * 1000).toISOString()
+}
+
+/** Quantidades dos dois itens da assinatura: a loja principal é sempre 1, o resto é extra. */
+export function itensDaAssinatura(lojas: number): { principal: number; extras: number } {
+  const n = Math.min(MAX_LOJAS, Math.max(1, Math.floor(lojas)))
+  return { principal: 1, extras: n - 1 }
+}
+
+/** Total por mês, em centavos. */
+export function totalMensalCentavos(lojas: number): number {
+  const { principal, extras } = itensDaAssinatura(lojas)
+  return principal * PRECO_LOJA_CENTAVOS + extras * PRECO_LOJA_EXTRA_CENTAVOS
+}
+
 const ORIGENS_PERMITIDAS = ['https://tanocaixa.com', 'https://www.tanocaixa.com', 'https://tanocaixa.web.app']
 
 /** Só volta para o nosso site: URL de outra origem (ou inválida) cai no padrão. Evita redirecionar o cliente para fora. */
@@ -24,61 +65,13 @@ export function eventoEhMaisNovo(eventoEm: number, gravadoEm: number | undefined
   return gravadoEm === undefined || eventoEm >= gravadoEm
 }
 
-/* ---------------------------- Teste grátis ---------------------------- */
-
-/** Dias de uso grátis antes de exigir a assinatura. Espelho em src/data/assinatura.ts. */
-export const DIAS_TESTE = 14
-const DIA_MS = 24 * 60 * 60 * 1000
-
-/** Fim do teste a partir de quando ele começou (conta nova, ou o 1º acesso depois desta regra existir). */
-export function fimDoTeste(inicio: Date): string {
-  return new Date(inicio.getTime() + DIAS_TESTE * DIA_MS).toISOString()
-}
-
-export type Acesso = 'ativa' | 'pagamento_falhou' | 'teste' | 'vencido'
-
 /**
- * O que a conta pode fazer agora. Assinatura ativa libera; pagamento que falhou
- * segue liberado (o Asaas ainda tenta cobrar) mas com aviso; sem assinatura,
- * vale o teste até `testeAte`; depois dele a conta fica 'vencido' — o painel
- * segue funcionando e só avisa pra assinar (não trava).
- */
-export function acessoDaConta(situacao: Situacao | undefined | null, testeAte: string | undefined, agora: Date): { acesso: Acesso; diasRestantes: number } {
-  if (situacao === 'ativa') return { acesso: 'ativa', diasRestantes: 0 }
-  if (situacao === 'pagamento_falhou') return { acesso: 'pagamento_falhou', diasRestantes: 0 }
-  const fim = testeAte ? Date.parse(testeAte) : NaN
-  if (!Number.isFinite(fim)) return { acesso: 'vencido', diasRestantes: 0 }
-  const resta = fim - agora.getTime()
-  if (resta <= 0) return { acesso: 'vencido', diasRestantes: 0 }
-  return { acesso: 'teste', diasRestantes: Math.ceil(resta / DIA_MS) }
-}
-
-/* ------------------------- Pro + Expansão ------------------------- */
-
-/** Pro: R$ 149/mês, com 1 loja. Espelho em src/data/preco.ts. */
-export const PRECO_PRO_CENTAVOS = 14900
-/** Expansão (opcional): R$ 79/mês por loja além da primeira. */
-export const PRECO_EXPANSAO_CENTAVOS = 7900
-export const MAX_LOJAS = 50
-
-/** Quanto de cada item a assinatura cobra para N lojas: o Pro sempre 1; a Expansão só se houver loja a mais. */
-export function itensDaAssinatura(lojas: number): { pro: 1; expansao: number } {
-  const n = Math.min(MAX_LOJAS, Math.max(1, Math.floor(lojas) || 1))
-  return { pro: 1, expansao: n - 1 }
-}
-
-/** Total mensal em centavos para N lojas. */
-export function totalMensalCentavos(lojas: number): number {
-  const { expansao } = itensDaAssinatura(lojas)
-  return PRECO_PRO_CENTAVOS + expansao * PRECO_EXPANSAO_CENTAVOS
-}
-
-/**
- * Fim do teste grátis igual pra todas as contas: 25/11/2026, 23:59 no horário
- * de Brasília (= 02:59 UTC do dia 26). Conta que já tinha um teste mais longo
+ * Fim do teste grátis igual pra todas as contas: 31/12/2026, 23:59 no horário
+ * de Brasília (= 02:59 UTC de 01/01/2027). Era 25/11; foi estendido pra dar
+ * prazo de pagamento até o fim do ano. Conta que já tinha um teste mais longo
  * guardado fica com o dela.
  */
-export const FIM_DO_TESTE = '2026-11-26T02:59:59.000Z'
+export const FIM_DO_TESTE = '2027-01-01T02:59:59.000Z'
 
 export function fimDoTesteDaConta(gravado: string | undefined): string {
   const g = gravado ? Date.parse(gravado) : NaN
