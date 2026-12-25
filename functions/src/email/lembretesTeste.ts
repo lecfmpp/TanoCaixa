@@ -2,12 +2,12 @@
  * Lembretes do fim do teste grátis — regra e texto (puros).
  *
  * Só pro DONO, só de loja sem assinatura, poucos e sem drama:
- *   D-7  "vai até 25/11"
+ *   D-7  "vai até 31/12"
  *   D-2  "faltam 2 dias"
  *   D-0  "hoje é o último dia"
  *   D+1  "seus números continuam aqui"
  * Os dias contam no calendário de Brasília a partir do dia em que o teste
- * acaba (25/11 para quem tem testeAte = 2026-11-26T02:59:59Z).
+ * acaba (31/12 para quem tem testeAte = 2027-01-01T02:59:59Z).
  * Todo botão leva pro mesmo checkout do "Assinar plano" do painel.
  * ------------------------------------------------------------------ */
 import { renderizar, type EmailPronto } from './catalogo'

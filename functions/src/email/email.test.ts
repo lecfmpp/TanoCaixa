@@ -7,7 +7,7 @@ import { emailDoEvento, emailDoEventoAsaas, montarEmailCobranca } from './cobran
 import { sincronizar, type Estado } from './contatoSync'
 import { clienteResend } from './resend'
 
-const FIM = '2026-11-26T02:59:59.000Z' // 25/11 23:59 em Brasília
+const FIM = '2027-01-01T02:59:59.000Z' // 31/12 23:59 em Brasília
 const AGORA = new Date('2026-11-06T15:00:00Z')
 
 const pessoa = (lojas: RetratoPessoa['lojas'], extra: Partial<RetratoPessoa> = {}): RetratoPessoa => ({
@@ -24,7 +24,7 @@ const pessoa = (lojas: RetratoPessoa['lojas'], extra: Partial<RetratoPessoa> = {
 
 test('loja sem doc de assinatura (nunca passou pelo Stripe) conta como teste até o fim do teste', () => {
   assert.equal(situacaoDaLoja(undefined, new Date('2026-11-18T12:00:00Z')), 'teste')
-  assert.equal(situacaoDaLoja({}, new Date('2026-11-27T12:00:00Z')), 'sem_assinatura')
+  assert.equal(situacaoDaLoja({}, new Date('2027-01-02T12:00:00Z')), 'sem_assinatura')
 })
 
 test('situação da loja: isenta, ativa, falhou, cancelada, teste e teste vencido', () => {
@@ -33,7 +33,7 @@ test('situação da loja: isenta, ativa, falhou, cancelada, teste e teste vencid
   assert.equal(situacaoDaLoja({ status: 'pagamento_falhou' }, AGORA), 'pagamento_falhou')
   assert.equal(situacaoDaLoja({ status: 'cancelada' }, AGORA), 'cancelada')
   assert.equal(situacaoDaLoja({ status: 'teste', testeAte: FIM }, AGORA), 'teste')
-  assert.equal(situacaoDaLoja({ status: 'teste', testeAte: FIM }, new Date('2026-11-26T03:00:00Z')), 'sem_assinatura')
+  assert.equal(situacaoDaLoja({ status: 'teste', testeAte: FIM }, new Date('2027-01-01T03:00:00Z')), 'sem_assinatura')
   assert.equal(situacaoDaLoja(undefined, AGORA), 'teste') // sem doc: vale o fim de teste padrão
 })
 
@@ -48,7 +48,7 @@ test('dono em teste: propriedades e segmentos de dono em teste', () => {
   assert.equal(c.primeiroNome, 'Maria')
   assert.equal(c.propriedades.papel_principal, 'dono')
   assert.equal(c.propriedades.situacao, 'teste')
-  assert.equal(c.propriedades.teste_ate, '2026-11-26')
+  assert.equal(c.propriedades.teste_ate, '2027-01-01')
   assert.equal(c.propriedades.lojas_sem_assinatura, 1)
   assert.equal(c.propriedades.dias_lancados, 12)
   assert.equal(c.propriedades.tem_equipe, 'sim')
@@ -112,7 +112,7 @@ test('loja isenta e demo não entram em segmento de cobrança', () => {
 })
 
 test('teste vencido vira "sem assinatura"; parado há 7 dias vira inativo', () => {
-  const depois = new Date('2026-11-27T12:00:00Z')
+  const depois = new Date('2027-01-02T12:00:00Z')
   const c = calcularContato(
     pessoa([{ rid: 'r1', papel: 'dono', assinatura: { status: 'teste', testeAte: FIM }, diasLancados: 3, ultimoLancamento: '2026-11-10' }]),
     depois,
@@ -159,12 +159,12 @@ test('diferença de segmentos só mexe nos "TNC · …"', () => {
 
 test('dias dos lembretes no calendário de Brasília: 18, 23, 25 e 26/11', () => {
   const em = (iso: string) => passoDoTeste(FIM, new Date(iso))
-  assert.equal(em('2026-11-18T12:00:00Z'), 'd7') // 09:00 em Brasília
-  assert.equal(em('2026-11-23T12:00:00Z'), 'd2')
-  assert.equal(em('2026-11-25T12:00:00Z'), 'd0')
-  assert.equal(em('2026-11-26T13:00:00Z'), 'd1')
-  assert.equal(em('2026-11-24T12:00:00Z'), null)
-  assert.equal(em('2026-11-27T12:00:00Z'), null)
+  assert.equal(em('2026-12-24T12:00:00Z'), 'd7') // 09:00 em Brasília
+  assert.equal(em('2026-12-29T12:00:00Z'), 'd2')
+  assert.equal(em('2026-12-31T12:00:00Z'), 'd0')
+  assert.equal(em('2027-01-01T13:00:00Z'), 'd1')
+  assert.equal(em('2026-12-30T12:00:00Z'), null)
+  assert.equal(em('2027-01-02T12:00:00Z'), null)
   assert.equal(em('2026-11-06T12:00:00Z'), null)
 })
 
@@ -178,7 +178,7 @@ test('lembrete só combina com a situação certa', () => {
 
 test('texto do lembrete: data, preço, link de assinar por loja', () => {
   const uma = montarLembreteTeste('d7', { primeiroNome: 'Maria', lojas: [{ rid: 'r1', nome: 'Kebab Store', diasLancados: 12 }], testeAte: FIM })
-  assert.equal(uma.assunto, 'Seu teste do Tá no Caixa vai até 25 de novembro')
+  assert.equal(uma.assunto, 'Seu teste do Tá no Caixa vai até 31 de dezembro')
   assert.match(uma.text, /R\$ 149 por loja\/mês/)
   assert.match(uma.text, /12 dias lançados na Kebab Store/)
   assert.match(uma.html, /painel\/assinatura\?assinar=1&amp;loja=r1/)

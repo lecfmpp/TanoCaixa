@@ -28,8 +28,8 @@ export function estaPago(a: AssinaturaDoc | null | undefined): boolean {
   return a?.status === 'ativa' || a?.status === 'pagamento_falhou'
 }
 
-/** Ninguém perde o teste antes de 25/11/2026, 23:59 de Brasília. Igual a FIM_DO_TESTE em functions/src/assinatura.ts. */
-export const FIM_DO_TESTE = '2026-11-26T02:59:59.000Z'
+/** Ninguém perde o teste antes de 31/12/2026, 23:59 de Brasília. Igual a FIM_DO_TESTE em functions/src/assinatura.ts. */
+export const FIM_DO_TESTE = '2027-01-01T02:59:59.000Z'
 
 /** Fim do teste da loja: o gravado ou o piso FIM_DO_TESTE, o que vier depois. */
 function fimDoTeste(a: AssinaturaDoc | null | undefined): number {

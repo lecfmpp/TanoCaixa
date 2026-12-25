@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn'
 import { useAuth } from '@/auth/AuthContext'
 import { useSituacaoAssinatura, type RespostaSituacao } from './situacao'
 
-/** "25/11", no fuso de Brasília. */
+/** "31/12", no fuso de Brasília. */
 function diaDoFim(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })
 }
