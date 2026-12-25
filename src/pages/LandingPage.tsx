@@ -158,7 +158,7 @@ function TelaReal({ src, alt, prioridade = false, video, youtubeId }: { src: str
   return (
     <div className="relative">
       <div className="foto-rio absolute -inset-4 -z-10 rounded-[28px] opacity-90" aria-hidden>
-        <img src={fotos.cristo} alt="" />
+        <img src={fotos.cristo} alt="" decoding="async" />
       </div>
       <div className="overflow-hidden rounded-cartao-g border border-[rgba(46,95,115,0.12)] bg-superficie shadow-cartao">
         <div className="flex items-center gap-1.5 border-b border-divisoria bg-preenchimento/60 px-4 py-2.5" aria-hidden>
@@ -356,7 +356,7 @@ function ServePraVoce() {
           </div>
         </div>
         <div className="foto-rio filtro-sol relative min-h-[380px] overflow-hidden rounded-cartao-g p-8 text-creme">
-          <img src={fotos.cristo} alt="" style={{ objectPosition: '50% 38%' }} />
+          <img src={fotos.cristo} alt="" loading="lazy" decoding="async" style={{ objectPosition: '50% 38%' }} />
           <div className="pointer-events-none absolute inset-0 z-[2]" style={{ background: 'linear-gradient(180deg, rgba(22,48,58,0) 35%, rgba(22,48,58,.78))' }} />
           <div className="relative z-10 flex h-full flex-col justify-end">
             <div className="flex gap-1 text-sol">{Array.from({ length: 5 }).map((_, i) => <Star key={i} size={16} fill="currentColor" />)}</div>
