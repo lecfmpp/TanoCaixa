@@ -66,11 +66,12 @@ export function eventoEhMaisNovo(eventoEm: number, gravadoEm: number | undefined
 }
 
 /**
- * Fim do teste grátis igual pra todas as contas: 25/11/2026, 23:59 no horário
- * de Brasília (= 02:59 UTC do dia 26). Conta que já tinha um teste mais longo
+ * Fim do teste grátis igual pra todas as contas: 31/12/2026, 23:59 no horário
+ * de Brasília (= 02:59 UTC de 01/01/2027). Era 25/11; foi estendido pra dar
+ * prazo de pagamento até o fim do ano. Conta que já tinha um teste mais longo
  * guardado fica com o dela.
  */
-export const FIM_DO_TESTE = '2026-11-26T02:59:59.000Z'
+export const FIM_DO_TESTE = '2027-01-01T02:59:59.000Z'
 
 export function fimDoTesteDaConta(gravado: string | undefined): string {
   const g = gravado ? Date.parse(gravado) : NaN
