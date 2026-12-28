@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ArrowRight, Star, Volume2, VolumeX } from 'lucide-react'
 import { Logo } from '@/components/ui/Logo'
@@ -147,6 +147,19 @@ function TelaReal({ src, alt, prioridade = false, video, youtubeId }: { src: str
   const reduzirMovimento = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const videoRef = useRef<HTMLVideoElement>(null)
   const [mudo, setMudo] = useState(true)
+  // O MP4 (4 MB) só começa a baixar depois que a página terminou de carregar: até lá o poster leve
+  // é a imagem principal e o vídeo não disputa banda com ele (nota de velocidade no celular).
+  const [videoPronto, setVideoPronto] = useState(false)
+  useEffect(() => {
+    if (!video) return
+    const liberar = () => setTimeout(() => setVideoPronto(true), 300)
+    if (document.readyState === 'complete') {
+      liberar()
+      return
+    }
+    window.addEventListener('load', liberar, { once: true })
+    return () => window.removeEventListener('load', liberar)
+  }, [video])
   // Navegador só libera autoplay mudo; o som liga num clique (gesto do usuário).
   function alternarSom() {
     const v = videoRef.current
@@ -171,7 +184,7 @@ function TelaReal({ src, alt, prioridade = false, video, youtubeId }: { src: str
           <div className="relative">
             <video
               ref={videoRef}
-              src={video}
+              src={videoPronto ? video : undefined}
               poster={src}
               role="img"
               aria-label={alt}
@@ -181,7 +194,7 @@ function TelaReal({ src, alt, prioridade = false, video, youtubeId }: { src: str
               muted
               loop
               playsInline
-              preload={prioridade ? 'auto' : 'metadata'}
+              preload="metadata"
               className="block h-auto w-full"
             />
             {youtubeId && (
@@ -356,7 +369,7 @@ function ServePraVoce() {
           </div>
         </div>
         <div className="foto-rio filtro-sol relative min-h-[380px] overflow-hidden rounded-cartao-g p-8 text-creme">
-          <img src={fotos.cristo} alt="" style={{ objectPosition: '50% 38%' }} />
+          <img src={fotos.cristo} alt="" loading="lazy" style={{ objectPosition: '50% 38%' }} />
           <div className="pointer-events-none absolute inset-0 z-[2]" style={{ background: 'linear-gradient(180deg, rgba(22,48,58,0) 35%, rgba(22,48,58,.78))' }} />
           <div className="relative z-10 flex h-full flex-col justify-end">
             <div className="flex gap-1 text-sol">{Array.from({ length: 5 }).map((_, i) => <Star key={i} size={16} fill="currentColor" />)}</div>
