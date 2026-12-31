@@ -1,6 +1,8 @@
 # Publica o SITE (Firebase Hosting, projeto tanocaixa) pela nuvem.
 # Só roda quando alguém clica: Actions -> "Publicar o site" -> Run workflow.
-# NUNCA dispara por push. Passos únicos de configuração: README.md, "Publicar pela nuvem".
+# Código não publica por push. Exceção (31/12/2026): artigo do blog mesclado em main publica sozinho, porque o merge
+# é a aprovação na tela Páginas. A publicação leva TODO o main: não deixe código por publicar parado em main.
+# Passos únicos de configuração: ops/configurar-publicacao.sh.
 #
 # O build usa as variáveis VITE_FIREBASE_* guardadas no GitHub (Settings -> Secrets and
 # variables -> Actions -> Variables). Sem elas o build falha (scripts/check-env.mjs):
@@ -8,6 +10,9 @@
 name: Publicar o site
 
 on:
+  push:
+    branches: [main]
+    paths: ['src/blog/posts/**', 'public/blog/**']
   workflow_dispatch:
     inputs:
       motivo:
@@ -25,6 +30,8 @@ concurrency:
 
 jobs:
   publicar:
+    # sem a credencial configurada, o push não tenta publicar (e não fica vermelho)
+    if: github.event_name != 'push' || vars.GCP_WIF_PROVIDER != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

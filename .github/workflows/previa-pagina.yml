@@ -1,0 +1,58 @@
+# Prévia por pull request: publica o build num canal temporário do Firebase Hosting (não mexe no site no ar).
+# O endereço fica no status "previa" do commit e num comentário do PR; é ele que vai no card da tela Páginas.
+# Só roda depois de ops/configurar-publicacao.sh.
+name: Prévia da página
+
+on:
+  pull_request:
+    paths: ['src/**', 'public/**', 'blog.html', 'scripts/prerender-blog.mjs', '.github/workflows/previa-pagina.yml']
+
+permissions:
+  contents: read
+  id-token: write
+  statuses: write
+  pull-requests: write
+
+concurrency:
+  group: previa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  previa:
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Build
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+        run: npm run build
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Publicar a prévia e anotar o endereço
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          npx --yes firebase-tools@latest hosting:channel:deploy "pr-$PR" --only app --expires 30d --project tanocaixa --non-interactive --json > canal.json || { cat canal.json; exit 1; }
+          url=$(jq -r '[.result | .. | .url? // empty][0]' canal.json)
+          test -n "$url"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=previa -f target_url="$url" >/dev/null
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Prévia: $url" --edit-last 2>/dev/null || gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Prévia: $url"
