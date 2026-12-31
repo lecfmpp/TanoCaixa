@@ -1,14 +1,21 @@
 // Gera as capas 1200×630 do blog (public/blog/<slug>.png e blog.png).
 // Uso: node blog/capas/gerar.mjs [slug]
-// Precisa do Chrome do Playwright (PLAYWRIGHT_CORE aponta para um node_modules com playwright-core).
+// Funciona no Mac do Leandro e na nuvem do Claude. Em outra máquina: PLAYWRIGHT_CORE aponta para um node_modules
+// com playwright-core e CHROME para o navegador.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
 const require = createRequire(process.env.PLAYWRIGHT_CORE ?? '/Users/clawdio/openclaw-app/node_modules/')
-const { chromium } = require('playwright-core')
-const chrome = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1243/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+const chromeMac = process.env.HOME + '/Library/Caches/ms-playwright/chromium-1243/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+let chromium
+try {
+  ;({ chromium } = require('playwright-core'))
+} catch {
+  ;({ chromium } = require('playwright')) // na nuvem o Playwright é global e já sabe onde está o navegador
+}
+const chrome = process.env.CHROME ?? (fs.existsSync(chromeMac) ? chromeMac : undefined)
 
 const raiz = process.cwd()
 const pasta = path.join(raiz, 'src', 'blog', 'posts')
